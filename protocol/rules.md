@@ -122,7 +122,7 @@ PNG 才檢查（JPEG、WebP 不解碼）。不是圖集頁的圖整張看；圖�
 
 做法：預乘 alpha 後，每 2×2 平均縮成一半，再用雙線性放大回原尺寸，跟原圖比 PSNR（RGB 與 alpha 一起，隔行隔列取樣）。PSNR 達 `softDownscale.minPsnr` dB 的列出名稱、尺寸、PSNR。每個檔案可省的 GPU 上限（符合的面積 × `runtime.bytesPerPixel` × 3/4）達 `softDownscale.minSaveMb` 才列。一律 `note`。PSNR 高的多半是光暈、柔邊、模糊遠景；要不要縮由美術看過決定。
 
-`--fast` 不跑這條規則（要解碼每張 PNG，最花時間）。
+`--fast` 不解碼 PNG：不跑這條規則，也不檢查 `atlas-usage` 的透明邊（頁面用量照算）。
 
 ## 引擎專案
 

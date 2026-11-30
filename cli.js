@@ -37,7 +37,7 @@ function main(argv) {
     design = { w: Number(m[1]), h: Number(m[2]), source: "--design 參數" };
   }
   var doc = check(root, { design: design, fast: !!args.fast });
-  if (args.fast) doc.summary.push("--fast：soft-downscale 沒有執行。");
+  if (args.fast) doc.summary.push("--fast：沒有解碼 PNG，soft-downscale 和圖集透明邊沒有執行。");
 
   var stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   var slug = doc.input.name.replace(/[^\w.-]+/g, "-").slice(0, 40) || "input";
