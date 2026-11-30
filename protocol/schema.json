@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "art-preflight findings.json",
+  "type": "object",
+  "required": ["tool", "version", "input", "summary", "findings", "totals"],
+  "properties": {
+    "tool": { "const": "art-preflight" },
+    "version": { "type": "string" },
+    "input": {
+      "type": "object",
+      "description": "The folder checked. name is the folder's base name only; no absolute path.",
+      "properties": {
+        "name": { "type": "string" },
+        "kind": { "enum": ["spine-export", "cocos-2x", "cocos-3x", "folder"] },
+        "files": { "type": "object", "description": "Counts by kind: images, atlases, skeletons, audio, other." }
+      }
+    },
+    "design": {
+      "type": ["object", "null"],
+      "description": "Design resolution for fill-layers. null when none was found or given; fill-layers then does not run.",
+      "properties": { "w": { "type": "number" }, "h": { "type": "number" }, "source": { "type": "string" } }
+    },
+    "spine": { "type": "object", "description": "Spine versions read from skeleton.spine, as { version: count }." },
+    "summary": { "type": "array", "items": { "type": "string" }, "description": "Short lines for an agent to relay. No paths beyond the input root." },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rule", "level", "file", "title", "numbers"],
+        "properties": {
+          "rule": { "enum": ["image-metadata", "texture-size", "atlas-usage", "fill-layers", "audio-size"] },
+          "level": { "enum": ["note", "high"] },
+          "file": { "type": "string", "description": "Path relative to the input root, forward slashes." },
+          "title": { "type": "string", "description": "One line in Traditional Chinese." },
+          "detail": { "type": "string" },
+          "estimate": { "type": "boolean", "description": "true for rules computed from file content only (fill-layers)." },
+          "fixable": { "type": "boolean", "description": "true when fix can apply it losslessly." },
+          "numbers": { "type": "object", "description": "The numbers the rule used, e.g. { removableKb, bytes } or { w, h, gpuMb } or { peakLayers, anim, t, topSlots }." }
+        }
+      }
+    },
+    "totals": {
+      "type": "object",
+      "properties": {
+        "gpuMB": { "type": "number", "description": "All images at RGBA8888, as if loaded at once (an upper bound)." },
+        "audioMB": { "type": "number", "description": "All audio decoded at audio.decodeRate as 32-bit float." },
+        "removableKb": { "type": "number", "description": "Metadata fix can remove." }
+      }
+    },
+    "unreadable": { "type": "array", "items": { "type": "string" }, "description": "Files a rule could not parse, relative paths, with the reason." },
+    "fixed": {
+      "type": "array",
+      "description": "Only after fix: each file written to fixed/, with bytes before and after and whether the pixel data compared equal.",
+      "items": { "type": "object", "properties": { "file": { "type": "string" }, "before": { "type": "number" }, "after": { "type": "number" }, "pixelsSame": { "type": "boolean" } } }
+    }
+  }
+}

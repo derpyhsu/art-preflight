@@ -1,0 +1,22 @@
+---
+name: art-preflight
+description: Check game art before handover - Spine JSON exports, atlases, PNG/JPEG/WebP images and audio in a folder - for metadata bloat, oversized or half-empty atlas pages, estimated full-screen fill per Spine animation, and audio decoded size; strip metadata losslessly into a separate folder. Use when the user asks to 健檢, preflight, 交件前檢查, or check an art/Spine/assets folder. Reads files only; for measuring a running game URL use slot-page-perf.
+---
+
+# art-preflight
+
+Read [AGENTS.md](../../AGENTS.md), [rules](../../protocol/rules.md) and [thresholds](../../protocol/thresholds.json) first.
+
+## Run
+
+1. Get the folder path from the user: a Spine export folder, a Cocos project's `assets/`, or a subfolder. Not a build output.
+2. `node cli.js check "<folder>"`. Add `--design WxH` when the user gives a design resolution; otherwise the CLI reads it from the Cocos project.
+3. Read only `summary` from the printed `findings.json` path. Relay it in a few lines, give the `report.html` path, and say which findings are estimates.
+4. If `summary` says the design resolution was not found, ask the user for it and run again with `--design`. Do not guess one.
+5. If there are `image-metadata` findings, offer `fix`. Only on a yes: `node cli.js fix "<folder>"`. Tell the user where `fixed/` is, how many bytes it removed, and that every file's pixel data compared equal (or which did not and were left out). Copying the files back is the user's call; never write into the input folder.
+
+## Say
+
+- Facts and where: file, numbers, how much could be saved. The artist decides what to change.
+- For `fill-layers`, say it is estimated from the file and cannot see what game code does at runtime. For real FPS, point to slot-page-perf.
+- Never paste metadata contents, absolute paths, or the whole report into the conversation.
