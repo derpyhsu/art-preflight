@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+// art-preflight CLI.
+//   node cli.js check <folder> [--design WxH] [--out <dir>]
+//   node cli.js fix   <folder> [--out <dir>]
+// Writes out/<utc>-<slug>/findings.json and report.html; fix also writes fixed/. Never writes into
+// the input folder.
+"use strict";
+var fs = require("fs");
+var path = require("path");
+var { check } = require("./lib/check");
+var { fix } = require("./lib/fix");
+var { html } = require("./lib/report");
+
+function main(argv) {
+  var cmd = argv[0];
+  var args = { _: [] };
+  for (var i = 1; i < argv.length; i += 1) {
+    if (argv[i].slice(0, 2) === "--") { args[argv[i].slice(2)] = argv[i + 1]; i += 1; }
+    else args._.push(argv[i]);
+  }
+  var input = args._[0];
+  if ((cmd !== "check" && cmd !== "fix") || !input) {
+    console.log("usage: node cli.js check|fix <folder> [--design WxH] [--out <dir>]");
+    return 2;
+  }
+  var root = path.resolve(input);
+  if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) { console.error("不是資料夾：" + input); return 2; }
+
+  var doc = check(root, {});
+  if (args.design) doc.summary.push("已指定設計解析度 " + args.design + "；fill-layers 在 v0.2 才會用到。");
+
+  var stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  var slug = doc.input.name.replace(/[^\w.-]+/g, "-").slice(0, 40) || "input";
+  var outDir = path.resolve(args.out || path.join(__dirname, "out"), stamp + "-" + slug);
+  var rel = path.relative(root, outDir);
+  if (!rel.startsWith("..") && !path.isAbsolute(rel)) { console.error("輸出資料夾不能在輸入資料夾裡面"); return 2; }
+  fs.mkdirSync(outDir, { recursive: true });
+
+  if (cmd === "fix") {
+    doc.fixed = fix(root, doc, outDir);
+    var ok = doc.fixed.filter(function (x) { return x.pixelsSame; });
+    var saved = ok.reduce(function (s, x) { return s + x.before - x.after; }, 0);
+    doc.summary.push("fix：寫出 " + ok.length + " 個檔案到 fixed/，共少了 " + Math.round(saved / 1024) + " KB，像素資料逐位元組相同" + (ok.length < doc.fixed.length ? "；" + (doc.fixed.length - ok.length) + " 個比對不同，沒有寫出" : "") + "。");
+  }
+
+  fs.writeFileSync(path.join(outDir, "findings.json"), JSON.stringify(doc, null, 2));
+  fs.writeFileSync(path.join(outDir, "report.html"), html(doc));
+  doc.summary.forEach(function (s) { console.log("- " + s); });
+  console.log("findings: " + path.join(outDir, "findings.json"));
+  console.log("report:   " + path.join(outDir, "report.html"));
+  if (cmd === "fix") console.log("fixed:    " + path.join(outDir, "fixed"));
+  return 0;
+}
+
+if (require.main === module) process.exitCode = main(process.argv.slice(2));
+module.exports = { main: main };

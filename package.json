@@ -1,0 +1,10 @@
+{
+  "name": "art-preflight",
+  "version": "0.1.0",
+  "description": "Check game art (Spine exports, atlases, images, audio) before handover.",
+  "license": "MIT",
+  "private": true,
+  "engines": { "node": ">=18" },
+  "bin": { "art-preflight": "cli.js" },
+  "scripts": { "test": "node test/smoke.js" }
+}
