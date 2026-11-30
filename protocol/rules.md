@@ -67,12 +67,44 @@ PNG 頁面另外看每個區塊的透明邊：解碼該頁，找出每個區塊�
 
 全部音效解碼後的合計寫在 `totals.audioMB`。
 
-## 規劃中
+## setup-pose-hidden（估算）
 
-- `setup-pose-hidden`：初始姿勢掛著附件，但每段動畫一開始就把它關掉或設成透明。沒播動畫時仍會整片畫出來。
-- `alpha-hidden`：用 alpha 接近 0 把附件藏起來，附件卻沒有拿掉。看不到，但照樣畫。
-- `static-slots`：所有動畫都沒有改動的 slot，可以考慮合成一張圖。
-- `name-encoding`：slot、附件、圖片名稱有亂碼（例如中文以錯誤的編碼存檔）。
-- `locale-duplicates`：不同語系資料夾裡內容相同或幾乎相同的圖。
-- `batch-breaks`（估算）：依繪製順序，數換圖集頁、換混合模式的次數。
-- `soft-downscale`：縮小一半再放大後幾乎看不出差別的柔邊圖（PNG）。
+讀每個 Spine `.json`。初始姿勢有附件、而且 alpha 達 `fillLayers.alphaVisible` 的 slot，如果每一段動畫在 0 秒時都沒有顯示它（附件被關掉，或 alpha 低於門檻），就列出。合計面積（每片最多 1 個畫面）達 `setupPoseHidden.minPx` 才列。合計達 1 個畫面時標成 `high`；沒有設計解析度時一律 `note`。沒有動畫的骨架不檢查。
+
+列出 slot 名稱、附件、面積。骨架還沒播動畫、或停在初始姿勢時，這些附件會整片畫出來。
+
+## alpha-hidden（估算）
+
+同樣的取樣（每 `fillLayers.sampleSec`）。附件還掛著，但 alpha 低於 `alphaHidden.maxAlpha` 的片段：連續時間達 `alphaHidden.minSec`、而且面積達 `alphaHidden.minPx` 才算。同一個 slot 只留面積 × 秒數最大的一段。每個骨架合成一條 finding：slot、動畫、秒數、最低 alpha、面積。合計達 1 個畫面時標成 `high`。
+
+alpha 接近 0 時看不到，但引擎照樣送進 GPU 畫。程式在執行時改的透明度看不到。
+
+## static-slots（估算）
+
+所有動畫都沒有這個 slot 的 slot 時間軸（顏色、附件）、deform 時間軸，掛的骨骼和所有上層骨骼都沒有骨骼時間軸、也不受 IK、transform、path 約束，而且初始姿勢有附件：算靜態 slot。初始姿勢看得到的靜態 slot 達 `staticSlots.minCount` 個、合計面積達 `staticSlots.minPx` 時列出名稱與面積。一律 `note`。程式是否另外控制這些節點，檔案裡看不到。
+
+## batch-breaks（估算）
+
+需要找得到骨架的圖集：同資料夾、同檔名的 `.atlas`，否則同資料夾裡唯一的 `.atlas`。找不到就不檢查。
+
+依 `slots` 的繪製順序，把當下畫出的附件（alpha 為 0 的也算，因為照樣會畫）逐一比對：跟前一片的圖集頁或混合模式不同，就多一次 draw call；兩者都變時記成換圖集頁。clipping 附件另外計數，並打斷合批。取初始姿勢和每段動畫每個取樣點裡最多的一個。達 `batchBreaks.list` 時列出，達 `batchBreaks.high` 時標成 `high`。列出動畫、時間、draw call 數、換頁與換混合模式的次數、最常見的切換。drawOrder 時間軸不計算；骨架以外的 UI 也會打斷合批，這裡看不到。
+
+## locale-duplicates
+
+路徑裡有一段像語系的資料夾名稱（2–3 個英文字母，例如 `ENU`、`CHT`；或 `zh-TW`、`pt_BR` 這種寫法），把這段換成 `*` 當作同一張圖的不同語系版本。同一個 `*` 路徑在 2 個以上的語系裡逐位元組相同，就是重複。每個 `*` 資料夾合成一條 finding：哪些圖、幾份、哪些語系、多出多少檔案大小、同時載入多個語系時多占多少 GPU。多出的檔案大小達 `localeDuplicates.minMb` 才列。一律 `note`。
+
+## soft-downscale
+
+PNG 才檢查（JPEG、WebP 不解碼）。不是圖集頁的圖整張看；圖集頁逐區塊看。面積達 `softDownscale.minPx`、而且 alpha 不為 0 的部分達 `softDownscale.minDrawn` 的才算。
+
+做法：預乘 alpha 後，每 2×2 平均縮成一半，再用雙線性放大回原尺寸，跟原圖比 PSNR（RGB 與 alpha 一起，隔行隔列取樣）。PSNR 達 `softDownscale.minPsnr` dB 的列出名稱、尺寸、PSNR。每個檔案可省的 GPU 上限（符合的面積 × 4 bytes × 3/4）達 `softDownscale.minSaveMb` 才列。一律 `note`。PSNR 高的多半是光暈、柔邊、模糊遠景；要不要縮由美術看過決定。
+
+`--fast` 不跑這條規則（要解碼每張 PNG，最花時間）。
+
+## 不做的規則
+
+- `name-encoding`（slot、附件、圖片名稱的亂碼）：掃過本機 2511 個 Spine 骨架，沒有一個名稱有亂碼。看到的亂碼多半是讀取時用錯編碼，不是檔案本身的問題，所以不做。
+
+## 相同的骨架
+
+內容逐位元組相同的 `.json` 骨架只檢查第一個，其他的路徑寫在第一個骨架每條 finding 的 `numbers.sameAs`。

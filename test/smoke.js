@@ -136,12 +136,12 @@ fs.rmSync(outRoot, { recursive: true, force: true });
 var { decodeAlpha } = require("../lib/png");
 var root2 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-v2-"));
 var put2 = function (rel, buf) { var f = path.join(root2, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, buf); };
-var pngRGBA = function (w, h, alphaAt) {
+var pngRGBA = function (w, h, alphaAt, colorAt) {
   var ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
   var stride = w * 4, rows = [], prev = Buffer.alloc(stride);
   for (var y = 0; y < h; y++) {
     var line = Buffer.alloc(stride);
-    for (var x = 0; x < w; x++) { line[x * 4] = (x * 7 + y) & 255; line[x * 4 + 1] = y & 255; line[x * 4 + 2] = 90; line[x * 4 + 3] = alphaAt(x, y); }
+    for (var x = 0; x < w; x++) { var cc = colorAt ? colorAt(x, y) : [(x * 7 + y) & 255, y & 255, 90]; line[x * 4] = cc[0]; line[x * 4 + 1] = cc[1]; line[x * 4 + 2] = cc[2]; line[x * 4 + 3] = alphaAt(x, y); }
     var ft = y % 5, out = Buffer.alloc(stride + 1); out[0] = ft;
     for (var i = 0; i < stride; i++) {
       var a = i >= 4 ? line[i - 4] : 0, b = prev[i], c = i >= 4 ? prev[i - 4] : 0, pr;
@@ -193,4 +193,67 @@ assert.strictEqual(fl.numbers.glowLayers, 1, "additive layers");
 var none = check(root2, {});
 assert.ok(!none.findings.some(function (f) { return f.rule === "fill-layers"; }) && none.summary.some(function (s) { return /--design/.test(s); }), "no design, no guess");
 fs.rmSync(root2, { recursive: true, force: true });
+
+// --- v0.3: setup-pose-hidden, alpha-hidden, static-slots, batch-breaks, locale-duplicates,
+// soft-downscale, identical skeletons listed once.
+var root3 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-v3-"));
+var put3 = function (rel, buf) { var f = path.join(root3, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, buf); };
+var reg = function (n) { return { width: 300, height: 300, path: n }; };
+var skel = {
+  skeleton: { hash: "u", spine: "3.7.94" },
+  bones: [{ name: "root" }, { name: "mover", parent: "root" }],
+  // st1..st3 never change; flash is shown in setup but every animation hides it at 0 s;
+  // fade sits at alpha 0 for 1 s with its attachment kept; p1..p6 alternate pages and blends.
+  slots: [{ name: "st1", bone: "root", attachment: "r1" }, { name: "st2", bone: "root", attachment: "r2" }, { name: "st3", bone: "root", attachment: "r3" },
+    { name: "flash", bone: "mover", attachment: "r1" }, { name: "fade", bone: "mover", attachment: "r2" }].concat([1, 2, 3, 4, 5, 6].map(function (i) { return { name: "p" + i, bone: "mover", attachment: "q" + i, blend: i % 3 === 0 ? "additive" : "normal" }; })),
+  skins: { default: (function () {
+    var s = { st1: { r1: reg("r1") }, st2: { r2: reg("r2") }, st3: { r3: reg("r3") }, flash: { r1: reg("r1") }, fade: { r2: reg("r2") } };
+    [1, 2, 3, 4, 5, 6].forEach(function (i) { s["p" + i] = {}; s["p" + i]["q" + i] = reg(i % 2 ? "r1" : "pg2"); });
+    return s;
+  })() },
+  animations: {
+    play: { bones: { mover: { translate: [{ x: 0 }, { time: 1, x: 10 }] } }, slots: { flash: { attachment: [{ time: 0, name: null }] }, fade: { color: [{ color: "ffffff00" }, { time: 1, color: "ffffff00" }] } } },
+    idle: { bones: { mover: { rotate: [{ angle: 0 }, { time: 0.5, angle: 10 }] } }, slots: { flash: { color: [{ color: "ffffff00" }] } } }
+  }
+};
+put3("spine/fx.json", JSON.stringify(skel));
+put3("spine/fx.atlas", "\nfx.png\nsize: 1024,1024\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\nr1\n  rotate: false\n  xy: 0, 0\n  size: 300, 300\n  orig: 300, 300\n  offset: 0, 0\n  index: -1\nr2\n  rotate: false\n  xy: 300, 0\n  size: 300, 300\n  orig: 300, 300\n  offset: 0, 0\n  index: -1\nr3\n  rotate: false\n  xy: 600, 0\n  size: 300, 300\n  orig: 300, 300\n  offset: 0, 0\n  index: -1\n\nfx2.png\nsize: 512,512\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\npg2\n  rotate: false\n  xy: 0, 0\n  size: 300, 300\n  orig: 300, 300\n  offset: 0, 0\n  index: -1\n");
+put3("spine/fx.png", png(1024, 1024));
+put3("spine/fx2.png", png(512, 512));
+// The same skeleton in two language folders: listed once, with the copy.
+var skel2 = JSON.parse(JSON.stringify(skel)); skel2.skeleton.hash = "v";
+put3("lang/ENU/fx.json", JSON.stringify(skel2));
+put3("lang/CHT/fx.json", JSON.stringify(skel2));
+// Same image in three language folders, one that differs.
+var bigX = pngRGBA(400, 300, function () { return 255; });
+var padded = bigX;
+put3("lang/ENU/ui/panel.png", padded); put3("lang/CHT/ui/panel.png", padded); put3("lang/ESP/ui/panel.png", padded);
+put3("lang/THB/ui/panel.png", pngRGBA(400, 300, function (x) { return x & 255; }));
+// A smooth gradient scales down cleanly; noise does not.
+var smooth = pngRGBA(600, 600, function () { return 255; }, function (x, y) { return [x * 255 / 600 | 0, y * 255 / 600 | 0, 128]; });
+put3("fx/glow.png", smooth);
+var noisy = (function () { var seed = 1; return pngRGBA(600, 600, function () { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed & 255; }); })();
+put3("fx/noise.png", noisy);
+var T3 = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "protocol", "thresholds.json"), "utf8"));
+T3.localeDuplicates.minMb = 0;
+var doc3 = check(root3, { design: { w: 600, h: 600, source: "test" }, thresholds: T3 });
+var rule3 = function (r, file) { return doc3.findings.filter(function (f) { return f.rule === r && (!file || f.file === file); }); };
+var sp = rule3("setup-pose-hidden", "spine/fx.json")[0];
+assert.ok(sp && sp.numbers.slots.length === 1 && sp.numbers.slots[0].slot === "flash", "setup-pose-hidden " + JSON.stringify(sp && sp.numbers));
+var ah = rule3("alpha-hidden", "spine/fx.json")[0];
+assert.ok(ah && ah.numbers.slots.some(function (s) { return s.slot === "fade" && s.anim === "play" && s.sec >= 1; }), "alpha-hidden " + JSON.stringify(ah && ah.numbers));
+var st = rule3("static-slots", "spine/fx.json")[0];
+assert.deepStrictEqual(st && st.numbers.slots.slice().sort(), ["st1", "st2", "st3"], "static-slots");
+var bb = rule3("batch-breaks", "spine/fx.json")[0];
+assert.ok(bb && bb.numbers.draws >= 6 && bb.numbers.pageSwitches + bb.numbers.blendSwitches >= 5, "batch-breaks " + JSON.stringify(bb && bb.numbers));
+var once = rule3("static-slots").filter(function (f) { return /lang\//.test(f.file); });
+assert.strictEqual(once.length, 1, "identical skeletons listed once");
+assert.strictEqual(once[0].numbers.sameAs.length, 1, "copy recorded");
+var ld3 = rule3("locale-duplicates")[0];
+assert.ok(ld3 && ld3.file === "lang/*/ui" && ld3.numbers.locales.join() === "CHT,ENU,ESP", "locale-duplicates " + JSON.stringify(ld3 && ld3.numbers));
+assert.ok(rule3("soft-downscale", "fx/glow.png").length === 1, "smooth image can halve");
+assert.ok(rule3("soft-downscale", "fx/noise.png").length === 0, "noise cannot");
+var fast3 = check(root3, { design: { w: 600, h: 600, source: "test" }, thresholds: T3, fast: true });
+assert.ok(!fast3.findings.some(function (f) { return f.rule === "soft-downscale"; }), "--fast skips soft-downscale");
+fs.rmSync(root3, { recursive: true, force: true });
 console.log("smoke ok");

@@ -10,7 +10,7 @@ Read [AGENTS.md](../../AGENTS.md), [rules](../../protocol/rules.md) and [thresho
 ## Run
 
 1. Get the folder path from the user: a Spine export folder, a Cocos project's `assets/`, or a subfolder. Not a build output.
-2. `node cli.js check "<folder>"`. Add `--design WxH` when the user gives a design resolution; otherwise the CLI reads it from the Cocos project.
+2. `node cli.js check "<folder>"`. Add `--design WxH` when the user gives a design resolution; otherwise the CLI reads it from the Cocos project. A whole project takes 15–35 s; add `--fast` to skip `soft-downscale` when the user wants a quick pass.
 3. Read only `summary` from the printed `findings.json` path. Relay it in a few lines, give the `report.html` path, and say which findings are estimates.
 4. If `summary` says the design resolution was not found, ask the user for it and run again with `--design`. Do not guess one.
 5. If there are `image-metadata` findings, offer `fix`. Only on a yes: `node cli.js fix "<folder>"`. Tell the user where `fixed/` is, how many bytes it removed, and that every file's pixel data compared equal (or which did not and were left out). Copying the files back is the user's call; never write into the input folder.
@@ -18,5 +18,6 @@ Read [AGENTS.md](../../AGENTS.md), [rules](../../protocol/rules.md) and [thresho
 ## Say
 
 - Facts and where: file, numbers, how much could be saved. The artist decides what to change.
-- For `fill-layers`, say it is estimated from the file and cannot see what game code does at runtime. For real FPS, point to slot-page-perf.
+- For `fill-layers`, `alpha-hidden`, `setup-pose-hidden`, `batch-breaks` and `static-slots`, say they are estimated from the file and cannot see what game code does at runtime. For real FPS and draw calls, point to slot-page-perf.
+- For `soft-downscale`, say the artist should look before halving; PSNR is a hint, not a verdict.
 - Never paste metadata contents, absolute paths, or the whole report into the conversation.

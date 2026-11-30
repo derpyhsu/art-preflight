@@ -8,7 +8,7 @@
 >
 > - **v0.1（可用）**：`image-metadata`（含 `fix`）、`texture-size`、`atlas-usage` 的頁面用量、`audio-size`，加上報告。只讀檔頭和區塊結構，一個 2000 張圖的 Cocos 專案約 2–3 秒跑完。
 > - **v0.2（可用）**：`fill-layers`、`atlas-usage` 的透明邊（解碼 PNG、計算 Spine 骨架姿勢）。一個 Cocos 專案約 2–9 秒。
-> - **v0.3**：「之後會加入」清單裡的規則。
+> - **v0.3（可用）**：`setup-pose-hidden`、`alpha-hidden`、`static-slots`、`batch-breaks`、`locale-duplicates`、`soft-downscale`。要解碼每張 PNG，一個 Cocos 專案約 16–32 秒；加 `--fast` 跳過 `soft-downscale`。名稱亂碼的規則不做：本機 2511 個骨架掃過沒有一個有亂碼。
 
 ## 給誰用
 
@@ -18,17 +18,15 @@
 用 Codex、Claude Code 或 Cursor 打開這個資料夾，跟 agent 說「健檢這個資料夾」，再貼上路徑。不用 agent 也可以直接跑：
 
 ```
-node cli.js check <資料夾>
+node cli.js check <資料夾> [--design 1280x720] [--fast]
 node cli.js fix <資料夾>
 ```
 
-`check` 產生報告；`fix` 另外把可以無損拿掉中繼資料的圖寫到輸出資料夾的 `fixed/`。`npm test` 跑自帶的測試，測試檔案由腳本產生。
+`check` 產生報告（`--fast` 跳過最花時間的 `soft-downscale`）；`fix` 另外把可以無損拿掉中繼資料的圖寫到輸出資料夾的 `fixed/`。`npm test` 跑自帶的測試，測試檔案由腳本產生。
 
 只要 Node 18 以上。沒有其他相依套件，也不需要 MCP。
 
 ## 會檢查什麼
-
-第一版：
 
 | 規則 | 看什麼 | 怎麼處理 |
 |---|---|---|
@@ -36,11 +34,17 @@ node cli.js fix <資料夾>
 | `texture-size` | 單邊超過 2048 或 4096 的圖、檔案比沒壓縮還大的圖，以及每張圖在 GPU 上的大小（寬 × 高 × 4 bytes） | 列出 |
 | `atlas-usage` | 圖集每一頁實際用到的面積比例，和透明邊很大的區塊 | 列出，附可省的 MB |
 | `fill-layers` | Spine 每段動畫最多同時畫幾層全螢幕（附件面積加總 ÷ 設計解析度），以及哪些 slot 占最多（**估算**） | 列出 |
+| `soft-downscale` | 縮成一半再放大，幾乎看不出差別的 PNG 或圖集區塊（光暈、柔邊、模糊遠景） | 列出，附 PSNR 和可省的 MB |
+| `locale-duplicates` | 不同語系資料夾裡內容完全相同的圖 | 列出，附多出的 MB |
+| `alpha-hidden` | Spine 用 alpha 接近 0 藏起來、附件卻還掛著的 slot（**估算**） | 列出 |
+| `setup-pose-hidden` | 初始姿勢掛著附件、每段動畫一開始卻都關掉的 slot（**估算**） | 列出 |
+| `batch-breaks` | 依繪製順序，換圖集頁、換混合模式、遮罩打斷合批，約幾個 draw call（**估算**） | 列出 |
+| `static-slots` | 所有動畫都不動的 slot，可以考慮合成一張圖（**估算**） | 列出 |
 | `audio-size` | 每個音效解碼後的大小、長度、聲道數；短音效是立體聲、背景音樂過長 | 列出 |
 
 規則的判斷方式寫在 `protocol/rules.md`，門檻在 `protocol/thresholds.json`。
 
-之後會加入：初始姿勢掛著附件、用 alpha 接近 0 藏圖層、從頭到尾都沒動的 slot、名稱亂碼、各語系重複的圖、合批會斷幾次的估算、可以縮小再放大顯示的柔邊圖。
+內容相同的 Spine 骨架（例如每個語系各放一份）只列一次，其他路徑寫在同一列。
 
 ## 檢查不到的
 

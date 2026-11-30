@@ -3,5 +3,11 @@
   "textureSize": { "warnSide": 2048, "maxSide": 4096, "bloatMinKb": 200 },
   "atlasUsage": { "minPagePx": 1048576, "minUsed": 0.7, "trimShare": 0.25, "minRegionPx": 16384 },
   "fillLayers": { "sampleSec": 0.1, "alphaVisible": 0.01, "list": 1.5, "high": 3, "topSlots": 5 },
-  "audio": { "decodeRate": 48000, "sfxMaxSec": 3, "longSec": 30, "highMb": 10 }
+  "audio": { "decodeRate": 48000, "sfxMaxSec": 3, "longSec": 30, "highMb": 10 },
+  "setupPoseHidden": { "minPx": 40000 },
+  "alphaHidden": { "maxAlpha": 0.05, "minSec": 0.2, "minPx": 40000 },
+  "staticSlots": { "minCount": 3, "minPx": 200000 },
+  "batchBreaks": { "list": 6, "high": 12 },
+  "softDownscale": { "minPx": 65536, "minPsnr": 40, "minDrawn": 0.3, "minSaveMb": 1 },
+  "localeDuplicates": { "minMb": 0.5 }
 }

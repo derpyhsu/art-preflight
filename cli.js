@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // art-preflight CLI.
-//   node cli.js check <folder> [--design WxH] [--out <dir>]
+//   node cli.js check <folder> [--design WxH] [--out <dir>] [--fast]
 //   node cli.js fix   <folder> [--out <dir>]
 // Writes out/<utc>-<slug>/findings.json and report.html; fix also writes fixed/. Never writes into
 // the input folder.
@@ -15,12 +15,16 @@ function main(argv) {
   var cmd = argv[0];
   var args = { _: [] };
   for (var i = 1; i < argv.length; i += 1) {
-    if (argv[i].slice(0, 2) === "--") { args[argv[i].slice(2)] = argv[i + 1]; i += 1; }
+    if (argv[i].slice(0, 2) === "--") {
+      var name = argv[i].slice(2);
+      if (name === "fast") { args.fast = true; continue; }
+      args[name] = argv[i + 1]; i += 1;
+    }
     else args._.push(argv[i]);
   }
   var input = args._[0];
   if ((cmd !== "check" && cmd !== "fix") || !input) {
-    console.log("usage: node cli.js check|fix <folder> [--design WxH] [--out <dir>]");
+    console.log("usage: node cli.js check|fix <folder> [--design WxH] [--out <dir>] [--fast]");
     return 2;
   }
   var root = path.resolve(input);
@@ -32,7 +36,8 @@ function main(argv) {
     if (!m) { console.error("--design 要寫成 寬x高，例如 1280x720"); return 2; }
     design = { w: Number(m[1]), h: Number(m[2]), source: "--design 參數" };
   }
-  var doc = check(root, { design: design });
+  var doc = check(root, { design: design, fast: !!args.fast });
+  if (args.fast) doc.summary.push("--fast：soft-downscale 沒有執行。");
 
   var stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   var slug = doc.input.name.replace(/[^\w.-]+/g, "-").slice(0, 40) || "input";
