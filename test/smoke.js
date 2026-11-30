@@ -131,4 +131,66 @@ assert.strictEqual(main(["check", root, "--out", path.join(root, "x")]), 2, "ref
 
 fs.rmSync(root, { recursive: true, force: true });
 fs.rmSync(outRoot, { recursive: true, force: true });
+
+// --- v0.2: PNG alpha decode (all five filters), atlas transparent margins, fill-layers
+var { decodeAlpha } = require("../lib/png");
+var root2 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-v2-"));
+var put2 = function (rel, buf) { var f = path.join(root2, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, buf); };
+var pngRGBA = function (w, h, alphaAt) {
+  var ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
+  var stride = w * 4, rows = [], prev = Buffer.alloc(stride);
+  for (var y = 0; y < h; y++) {
+    var line = Buffer.alloc(stride);
+    for (var x = 0; x < w; x++) { line[x * 4] = (x * 7 + y) & 255; line[x * 4 + 1] = y & 255; line[x * 4 + 2] = 90; line[x * 4 + 3] = alphaAt(x, y); }
+    var ft = y % 5, out = Buffer.alloc(stride + 1); out[0] = ft;
+    for (var i = 0; i < stride; i++) {
+      var a = i >= 4 ? line[i - 4] : 0, b = prev[i], c = i >= 4 ? prev[i - 4] : 0, pr;
+      if (ft === 0) pr = 0; else if (ft === 1) pr = a; else if (ft === 2) pr = b; else if (ft === 3) pr = (a + b) >> 1;
+      else { var pp = a + b - c, pa = Math.abs(pp - a), pb = Math.abs(pp - b), pc = Math.abs(pp - c); pr = pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+      out[1 + i] = (line[i] - pr) & 255;
+    }
+    rows.push(out); prev = line;
+  }
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(Buffer.concat(rows))), chunk("IEND", Buffer.alloc(0))]);
+};
+// Left 128x128 region: only a 32x32 square in the middle is drawn. Right region: fully opaque.
+var alphaAt = function (x, y) { return x >= 128 || (x >= 48 && x < 80 && y >= 48 && y < 80) ? 255 : 0; };
+var pagePng = pngRGBA(256, 128, alphaAt);
+var dec = decodeAlpha(pagePng);
+assert.ok(dec && dec.w === 256 && dec.h === 128, "png decode size");
+for (var yy = 0; yy < 128; yy += 7) for (var xx = 0; xx < 256; xx += 5) assert.strictEqual(dec.alpha[yy * 256 + xx], alphaAt(xx, yy), "alpha " + xx + "," + yy);
+put2("fx/trim.png", pagePng);
+put2("fx/trim.atlas", "\ntrim.png\nsize: 256,128\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\nsparse\n  rotate: false\n  xy: 0, 0\n  size: 128, 128\n  orig: 128, 128\n  offset: 0, 0\n  index: -1\nsolid\n  rotate: false\n  xy: 128, 0\n  size: 128, 128\n  orig: 128, 128\n  offset: 0, 0\n  index: -1\n");
+
+// Skeleton with known areas on a 100x100 design: s1 on a bone scaled 2 (50x50 -> 1 layer); s2 on a
+// noScale child (0.25); s3 additive 100x100 fading to alpha 0 over 1 s (1 layer while visible);
+// s4 a mesh triangle switched on at 0.45 s (0.5); s5 a 1000x1000 region capped at 1 layer.
+put2("spine/fx.json", JSON.stringify({
+  skeleton: { hash: "t", spine: "3.8.99" },
+  bones: [{ name: "root" }, { name: "big", parent: "root", scaleX: 2, scaleY: 2 }, { name: "ns", parent: "big", transform: "noScale" }],
+  slots: [{ name: "s1", bone: "big", attachment: "a" }, { name: "s2", bone: "ns", attachment: "a" }, { name: "s3", bone: "root", attachment: "g", blend: "additive" }, { name: "s4", bone: "root" }, { name: "s5", bone: "root", attachment: "huge" }],
+  skins: [{ name: "default", attachments: {
+    s1: { a: { width: 50, height: 50 } }, s2: { a: { width: 50, height: 50 } }, s3: { g: { width: 100, height: 100 } },
+    s4: { m: { type: "mesh", uvs: [0, 0, 1, 0, 0, 1], vertices: [0, 0, 100, 0, 0, 100], triangles: [0, 1, 2], hull: 3 } },
+    s5: { huge: { width: 1000, height: 1000 } }
+  } }],
+  animations: { a: {
+    bones: { big: { rotate: [{ angle: 0 }, { time: 1, angle: 90 }] } },
+    slots: { s3: { color: [{ color: "ffffffff" }, { time: 1, color: "ffffff00" }] }, s4: { attachment: [{ time: 0.45, name: "m" }] } }
+  } }
+}));
+var doc2 = check(root2, { design: { w: 100, h: 100, source: "test" } });
+var trim = doc2.findings.find(function (f) { return f.rule === "atlas-usage" && f.file === "fx/trim.png"; });
+assert.ok(trim && trim.numbers.regions.length === 1 && trim.numbers.regions[0].name === "sparse" && trim.numbers.regions[0].cw === 32, "trim finding " + JSON.stringify(trim && trim.numbers));
+var fl = doc2.findings.find(function (f) { return f.rule === "fill-layers"; });
+assert.ok(fl && fl.estimate, "fill-layers finding");
+assert.strictEqual(fl.numbers.setupLayers, 3.25, "setup layers");
+assert.strictEqual(fl.numbers.peakLayers, 3.75, "peak layers");
+assert.strictEqual(fl.numbers.anim, "a");
+assert.ok(Math.abs(fl.numbers.t - 0.5) < 1e-6, "peak time");
+assert.strictEqual(fl.level, "high");
+assert.strictEqual(fl.numbers.glowLayers, 1, "additive layers");
+var none = check(root2, {});
+assert.ok(!none.findings.some(function (f) { return f.rule === "fill-layers"; }) && none.summary.some(function (s) { return /--design/.test(s); }), "no design, no guess");
+fs.rmSync(root2, { recursive: true, force: true });
 console.log("smoke ok");

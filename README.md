@@ -7,7 +7,7 @@
 > 進度：
 >
 > - **v0.1（可用）**：`image-metadata`（含 `fix`）、`texture-size`、`atlas-usage` 的頁面用量、`audio-size`，加上報告。只讀檔頭和區塊結構，一個 2000 張圖的 Cocos 專案約 2–3 秒跑完。
-> - **v0.2**：`fill-layers`、`atlas-usage` 的透明邊（需要解碼 PNG 和計算 Spine 骨架姿勢）。
+> - **v0.2（可用）**：`fill-layers`、`atlas-usage` 的透明邊（解碼 PNG、計算 Spine 骨架姿勢）。一個 Cocos 專案約 2–9 秒。
 > - **v0.3**：「之後會加入」清單裡的規則。
 
 ## 給誰用

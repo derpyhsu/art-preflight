@@ -39,21 +39,21 @@
 - 用量 = 各區塊寬 × 高的總和 ÷ 頁面面積。旋轉過的區塊照實際占用的面積算。
 - 頁面面積達 `atlasUsage.minPagePx`，而且用量低於 `atlasUsage.minUsed` 時列出：頁面檔名、尺寸、GPU 大小、用量，以及重新排版最多可省多少（頁面 GPU 大小 ×（1 − 用量），是上限）。
 
-PNG 頁面另外看每個區塊的透明邊：解碼該頁，找出每個區塊內 alpha 不為 0 的範圍。透明部分占區塊面積達 `atlasUsage.trimShare`，而且區塊面積達 `atlasUsage.minRegionPx` 時，列出區塊名稱、原尺寸、實際內容尺寸。JPEG 頁面沒有 alpha，跳過這一項。
+PNG 頁面另外看每個區塊的透明邊：解碼該頁，找出每個區塊內 alpha 不為 0 的範圍。透明部分占區塊面積達 `atlasUsage.trimShare`，而且區塊面積達 `atlasUsage.minRegionPx` 的區塊，每頁合成一條 finding：區塊數、合計約占頁面多少，以及透明部分最多的幾個區塊的名稱、原尺寸、實際內容尺寸。JPEG 頁面沒有 alpha，跳過這一項；WebP 頁面目前不解碼，也跳過。交錯（interlaced）的 PNG 不解碼，寫進 `unreadable`。
 
 ## fill-layers（估算）
 
 讀每個 Spine `.json`，算出骨架在初始姿勢和每段動畫中，同一時間畫了多少面積。
 
-- 骨骼：照 `bones` 的父子關係算世界座標（平移、旋轉、縮放、斜切）。動畫的 rotate、translate、scale、shear 時間軸以線性內插取值，曲線也當線性處理。IK、transform、path 約束不計算。
+- 骨骼：照 `bones` 的父子關係算世界座標（平移、旋轉、縮放、斜切），依骨骼的 `transform` 繼承模式（normal、onlyTranslation、noRotationOrReflection、noScale、noScaleOrReflection）照 Spine 執行環境的算法處理。動畫的 rotate、translate、scale、shear 時間軸以線性內插取值，曲線也當線性處理。IK、transform、path 約束不計算。
 - 附件：每個 slot 當下的附件（初始姿勢加上 attachment 時間軸）。region 用四個角換算到世界座標後的面積；mesh 用頂點（含權重）換算到世界座標後的多邊形面積。deform 時間軸不計算。boundingbox、point、path 不算面積。clipping 不扣面積。
 - 透明度：slot 顏色 × color（或 rgba）時間軸 × 附件顏色的 alpha。alpha 低於 `fillLayers.alphaVisible` 的不計入面積。
 - 取樣：每段動畫從 0 秒到最後一個關鍵影格，每 `fillLayers.sampleSec` 取一次。
-- 層數 = 該時間點所有計入的附件面積加總 ÷（設計寬 × 設計高）。不扣掉畫面外的部分，假設節點縮放是 1。
+- 層數 = 該時間點所有計入的附件面積加總 ÷（設計寬 × 設計高）。骨架在畫面上的位置不知道，所以不扣掉畫面外的部分，只把每一片附件最多算成 1 層（超出整個畫面的部分不會畫）。假設節點縮放是 1。
 
 每個骨架列出層數最高的動畫、時間點、層數，以及占最多的前 `fillLayers.topSlots` 個 slot（名稱、混合模式、層數）。峰值達 `fillLayers.list` 時列出，達 `fillLayers.high` 時標成 `high`。加色（additive）、濾色（screen）的 slot 另外註明，因為它們通常是全螢幕的光暈。
 
-設計解析度依序從這些地方讀：`--design WxH` 參數、Cocos 2.x 場景裡 Canvas 的設計解析度、Cocos 3.x 專案設定。都讀不到時，這條規則不執行，並在 `summary` 裡寫明缺什麼。找到的解析度不只一種時，取最常出現的一種，並在 `design.source` 註明。
+設計解析度依序從這些地方讀：`--design WxH` 參數、Cocos 3.x 專案設定（`settings/v2/packages/project.json`）、Cocos 2.x 場景（`.fire`）裡 Canvas 的設計解析度。輸入資料夾往上最多 6 層找專案根目錄。都讀不到時，這條規則不執行，並在 `summary` 裡寫明缺什麼。找到的解析度不只一種時，取最常出現的一種，並在 `design.source` 註明。
 
 ## audio-size
 

@@ -26,8 +26,13 @@ function main(argv) {
   var root = path.resolve(input);
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) { console.error("不是資料夾：" + input); return 2; }
 
-  var doc = check(root, {});
-  if (args.design) doc.summary.push("已指定設計解析度 " + args.design + "；fill-layers 在 v0.2 才會用到。");
+  var design = null;
+  if (args.design) {
+    var m = /^(\d+)\s*[x×*]\s*(\d+)$/i.exec(args.design);
+    if (!m) { console.error("--design 要寫成 寬x高，例如 1280x720"); return 2; }
+    design = { w: Number(m[1]), h: Number(m[2]), source: "--design 參數" };
+  }
+  var doc = check(root, { design: design });
 
   var stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   var slug = doc.input.name.replace(/[^\w.-]+/g, "-").slice(0, 40) || "input";
