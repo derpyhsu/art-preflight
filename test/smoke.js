@@ -228,7 +228,10 @@ put3("lang/CHT/fx.json", JSON.stringify(skel2));
 var bigX = pngRGBA(400, 300, function () { return 255; });
 var padded = bigX;
 put3("lang/ENU/ui/panel.png", padded); put3("lang/CHT/ui/panel.png", padded); put3("lang/ESP/ui/panel.png", padded);
-put3("lang/THB/ui/panel.png", pngRGBA(400, 300, function (x) { return x & 255; }));
+// Asset folders that only look like codes are not languages; known codes are, even without a lang parent.
+put3("ui/icon.png", padded); put3("fx/icon.png", padded); put3("bg/x.png", padded); put3("id/x.png", padded);
+put3("text/en/t.png", padded); put3("text/ja/t.png", padded);
+put3("lang/THB/ui/panel.png",pngRGBA(400, 300, function (x) { return x & 255; }));
 // A smooth gradient scales down cleanly; noise does not.
 var smooth = pngRGBA(600, 600, function () { return 255; }, function (x, y) { return [x * 255 / 600 | 0, y * 255 / 600 | 0, 128]; });
 put3("fx/glow.png", smooth);
@@ -249,8 +252,11 @@ assert.ok(bb && bb.numbers.draws >= 6 && bb.numbers.pageSwitches + bb.numbers.bl
 var once = rule3("static-slots").filter(function (f) { return /lang\//.test(f.file); });
 assert.strictEqual(once.length, 1, "identical skeletons listed once");
 assert.strictEqual(once[0].numbers.sameAs.length, 1, "copy recorded");
-var ld3 = rule3("locale-duplicates")[0];
-assert.ok(ld3 && ld3.file === "lang/*/ui" && ld3.numbers.locales.join() === "CHT,ENU,ESP", "locale-duplicates " + JSON.stringify(ld3 && ld3.numbers));
+var ld3 = rule3("locale-duplicates", "lang/*/ui")[0];
+assert.ok(!rule3("locale-duplicates").some(function (f) { return f.file === "*"; }), "ui/fx/bg/id are not languages");
+var ld4 = rule3("locale-duplicates", "text/*")[0];
+assert.ok(ld4 && ld4.numbers.locales.join() === "en,ja", "known codes without a lang parent");
+assert.ok(ld3 &&ld3.numbers.locales.join() === "CHT,ENU,ESP", "locale-duplicates " + JSON.stringify(ld3 && ld3.numbers));
 assert.ok(rule3("soft-downscale", "fx/glow.png").length === 1, "smooth image can halve");
 assert.ok(rule3("soft-downscale", "fx/noise.png").length === 0, "noise cannot");
 var fast3 = check(root3, { design: { w: 600, h: 600, source: "test" }, thresholds: T3, fast: true });
