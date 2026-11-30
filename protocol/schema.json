@@ -43,7 +43,7 @@
       "type": "object",
       "properties": {
         "gpuMB": { "type": "number", "description": "All images at RGBA8888, as if loaded at once (an upper bound)." },
-        "audioMB": { "type": "number", "description": "All audio decoded at audio.decodeRate as 32-bit float." },
+        "audioMB": { "type": "number", "description": "All audio decoded to PCM at runtime.audioDecodeRate × runtime.audioBytesPerSample." },
         "removableKb": { "type": "number", "description": "Metadata fix can remove." }
       }
     },

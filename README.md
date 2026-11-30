@@ -13,7 +13,7 @@
 ## 給誰用
 
 - **美術**：交件前對自己的匯出資料夾跑一次，先處理掉列出來的問題。
-- **RD**：收件時對 Cocos 專案的 `assets/` 跑一次，問題留在美術那一端解決。
+- **RD**：收件時對專案的美術資料夾跑一次，問題留在美術那一端解決。
 
 用 Codex、Claude Code 或 Cursor 打開這個資料夾，跟 agent 說「健檢這個資料夾」，再貼上路徑。不用 agent 也可以直接跑：
 
@@ -31,7 +31,7 @@ node cli.js fix <資料夾>
 | 規則 | 看什麼 | 怎麼處理 |
 |---|---|---|
 | `image-metadata` | PNG、JPEG、WebP 夾帶的中繼資料（Photoshop XMP、Exif、文字區塊）。例如 `photoshop:DocumentAncestors` 會越存越大，一張圖多出好幾 MB | 可自動拿掉，像素不變 |
-| `texture-size` | 單邊超過 2048 或 4096 的圖、檔案比沒壓縮還大的圖，以及每張圖在 GPU 上的大小（寬 × 高 × 4 bytes） | 列出 |
+| `texture-size` | 單邊超過 2048 或 4096 的圖、檔案比沒壓縮還大的圖，以及每張圖在 GPU 上的大小（按未壓縮 RGBA8888 計，可在 `runtime` 改） | 列出 |
 | `atlas-usage` | 圖集每一頁實際用到的面積比例，和透明邊很大的區塊 | 列出，附可省的 MB |
 | `fill-layers` | Spine 每段動畫最多同時畫幾層全螢幕（附件面積加總 ÷ 設計解析度），以及哪些 slot 占最多（**估算**） | 列出 |
 | `soft-downscale` | 縮成一半再放大，幾乎看不出差別的 PNG 或圖集區塊（光暈、柔邊、模糊遠景） | 列出，附 PSNR 和可省的 MB |
@@ -67,14 +67,17 @@ node cli.js fix <資料夾>
 
 ## 輸入
 
-- 一個 Spine 匯出資料夾（`.json`、`.atlas`、圖片），或
-- 一個 Cocos 專案的 `assets/`（2.x 或 3.x），或其中任一子資料夾
+任何資料夾：Spine 匯出資料夾、美術交件包、或任一引擎專案的資源資料夾。規則只看檔案格式（PNG、JPEG、WebP、Spine JSON 與 `.atlas`、mp3、ogg、wav），不看引擎。
+
+認得出引擎專案時會多做兩件事：跳過引擎在專案根目錄產生的資料夾、讀設計解析度。目前認得 Cocos Creator 2.x、3.x；其他引擎當作一般資料夾，設計解析度用 `--design` 指定。adapter 在 `lib/engines/`，新增時要有真實專案驗證。
+
+圖片的 GPU 大小、音效解碼後大小是按 `protocol/thresholds.json` 的 `runtime` 假設換算（預設是網頁：未壓縮 RGBA8888、48 kHz 32-bit 浮點）。原生平台用壓縮貼圖時，改 `runtime` 或把數字當上限看。
 
 Spine 版本從每個 `.json` 的 `skeleton.spine` 讀取。目前驗證過 3.7、3.8 的 JSON 匯出（包含從 4.0 降版匯出的檔案）。`.skel` 二進位格式尚未支援。
 
 打包後的輸出（`build/`）不支援：打包後 Spine 資料被序列化進其他檔案裡。
 
-`fill-layers` 需要設計解析度。在 Cocos 專案裡會從場景的 Canvas（2.x）或專案設定（3.x）讀取；讀不到時，要用 `--design 1280x720` 指定，不會猜預設值。
+`fill-layers` 需要設計解析度。認得的專案會自動讀；讀不到時，要用 `--design 1280x720` 指定，不會猜預設值。
 
 ## 輸出
 

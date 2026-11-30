@@ -261,5 +261,30 @@ assert.ok(rule3("soft-downscale", "fx/glow.png").length === 1, "smooth image can
 assert.ok(rule3("soft-downscale", "fx/noise.png").length === 0, "noise cannot");
 var fast3 = check(root3, { design: { w: 600, h: 600, source: "test" }, thresholds: T3, fast: true });
 assert.ok(!fast3.findings.some(function (f) { return f.rule === "soft-downscale"; }), "--fast skips soft-downscale");
-fs.rmSync(root3, { recursive: true, force: true });
+var root3Keep = root3;
+// --- Engines: a plain folder keeps local/ and build/; a Cocos project skips them only at its root.
+var root4 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-eng-"));
+var put4 = function (rel, buf) { var f = path.join(root4, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, buf); };
+put4("plain/local/a.png", png(64, 64)); put4("plain/build/b.png", png(64, 64)); put4("plain/temp/c.png", png(64, 64));
+put4("plain/spine/fx.json", JSON.stringify(skel)); put4("plain/spine/fx.atlas", fs.readFileSync(path.join(root3Keep, "spine/fx.atlas")));
+var d4 = check(path.join(root4, "plain"), {});
+assert.strictEqual(d4.input.kind, "spine-export", "plain folder is not an engine project");
+assert.strictEqual(d4.input.files.images, 3, "plain folder keeps local/, build/, temp/");
+assert.ok(d4.design === null && d4.summary.some(function (x) { return /沒有認出引擎專案/.test(x); }), "no design without --design");
+var d4d = check(path.join(root4, "plain"), { design: { w: 600, h: 600, source: "--design" } });
+["fill-layers", "setup-pose-hidden", "alpha-hidden", "static-slots", "batch-breaks"].forEach(function (r) {
+  assert.ok(d4d.findings.some(function (f) { return f.rule === r; }), r + " runs on a plain folder with --design");
+});
+put4("game/project.json", "{}");
+put4("game/assets/scene/main.fire", JSON.stringify([{ __type__: "cc.Canvas", _designResolution: { __type__: "cc.Size", width: 1280, height: 720 } }]));
+put4("game/assets/local/d.png", png(64, 64)); put4("game/assets/e.png", png(64, 64));
+put4("game/library/x.png", png(64, 64)); put4("game/local/y.png", png(64, 64)); put4("game/build/z.png", png(64, 64));
+var d5 = check(path.join(root4, "game"), {});
+assert.strictEqual(d5.input.kind, "cocos-2x", "Cocos 2.x detected");
+assert.strictEqual(d5.input.files.images, 2, "Cocos root folders skipped, assets/local kept");
+assert.ok(d5.design && d5.design.w === 1280 && d5.design.h === 720, "design from Canvas");
+var d6 = check(path.join(root4, "game", "assets", "local"), {});
+assert.ok(d6.input.kind === "cocos-2x" && d6.design && d6.design.w === 1280, "subfolder finds its project");
+fs.rmSync(root4, { recursive: true, force: true });
+fs.rmSync(root3Keep, { recursive: true, force: true });
 console.log("smoke ok");

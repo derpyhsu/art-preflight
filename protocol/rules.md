@@ -24,7 +24,7 @@
 
 ## texture-size
 
-所有圖片檔都列入計算，包括圖集的每一頁。從檔頭讀寬高，GPU 大小 = 寬 × 高 × 4 bytes（網頁上一律解碼成 RGBA8888）。
+所有圖片檔都列入計算，包括圖集的每一頁。從檔頭讀寬高，GPU 大小 = 寬 × 高 × `runtime.bytesPerPixel`。預設 4，也就是解碼成未壓縮的 RGBA8888（網頁上的 PNG、JPEG、WebP 都是這樣）。使用 ASTC、ETC2 等壓縮貼圖的平台，改 `runtime` 或把這個數字當上限看。
 
 - 任一邊超過 `textureSize.warnSide`：`note`。
 - 任一邊超過 `textureSize.maxSide`：`high`。很多手機 GPU 單張貼圖的上限就是這個值。
@@ -53,13 +53,13 @@ PNG 頁面另外看每個區塊的透明邊：解碼該頁，找出每個區塊�
 
 每個骨架列出層數最高的動畫、時間點、層數，以及占最多的前 `fillLayers.topSlots` 個 slot（名稱、混合模式、層數）。峰值達 `fillLayers.list` 時列出，達 `fillLayers.high` 時標成 `high`。加色（additive）、濾色（screen）的 slot 另外註明，因為它們通常是全螢幕的光暈。
 
-設計解析度依序從這些地方讀：`--design WxH` 參數、Cocos 3.x 專案設定（`settings/v2/packages/project.json`）、Cocos 2.x 場景（`.fire`）裡 Canvas 的設計解析度。輸入資料夾往上最多 6 層找專案根目錄。都讀不到時，這條規則不執行，並在 `summary` 裡寫明缺什麼。找到的解析度不只一種時，取最常出現的一種，並在 `design.source` 註明。
+設計解析度依序從這些地方讀：`--design WxH` 參數，然後是認出的引擎專案（見下方「引擎專案」）。都讀不到時，這條規則不執行，並在 `summary` 裡寫明缺什麼。
 
 ## audio-size
 
 讀 mp3、ogg（Vorbis、Opus）、wav 的檔頭，取得長度、取樣率、聲道數。讀不到的格式寫進 `unreadable`，不猜。
 
-解碼後大小 = 長度 × `audio.decodeRate` × 聲道數 × 4 bytes。瀏覽器會把音效解碼成 32-bit 浮點，取樣率是 AudioContext 的取樣率（通常 48 kHz），跟檔案本身的取樣率和位元率無關。
+解碼後大小 = 長度 × `runtime.audioDecodeRate` × 聲道數 × `runtime.audioBytesPerSample`。預設值是瀏覽器 Web Audio 的做法：整段解碼成 32-bit 浮點，取樣率是 AudioContext 的取樣率（通常 48 kHz），跟檔案本身的取樣率和位元率無關。原生平台或串流播放時，改 `runtime` 或只把這個數字當上限看。
 
 - 立體聲，而且長度不超過 `audio.sfxMaxSec`：`note`，寫「短音效是立體聲，轉成單聲道後解碼大小減半」。
 - 長度達 `audio.longSec`：`note`，寫長度和解碼後大小。
@@ -97,9 +97,31 @@ alpha 接近 0 時看不到，但引擎照樣送進 GPU 畫。程式在執行時
 
 PNG 才檢查（JPEG、WebP 不解碼）。不是圖集頁的圖整張看；圖集頁逐區塊看。面積達 `softDownscale.minPx`、而且 alpha 不為 0 的部分達 `softDownscale.minDrawn` 的才算。
 
-做法：預乘 alpha 後，每 2×2 平均縮成一半，再用雙線性放大回原尺寸，跟原圖比 PSNR（RGB 與 alpha 一起，隔行隔列取樣）。PSNR 達 `softDownscale.minPsnr` dB 的列出名稱、尺寸、PSNR。每個檔案可省的 GPU 上限（符合的面積 × 4 bytes × 3/4）達 `softDownscale.minSaveMb` 才列。一律 `note`。PSNR 高的多半是光暈、柔邊、模糊遠景；要不要縮由美術看過決定。
+做法：預乘 alpha 後，每 2×2 平均縮成一半，再用雙線性放大回原尺寸，跟原圖比 PSNR（RGB 與 alpha 一起，隔行隔列取樣）。PSNR 達 `softDownscale.minPsnr` dB 的列出名稱、尺寸、PSNR。每個檔案可省的 GPU 上限（符合的面積 × `runtime.bytesPerPixel` × 3/4）達 `softDownscale.minSaveMb` 才列。一律 `note`。PSNR 高的多半是光暈、柔邊、模糊遠景；要不要縮由美術看過決定。
 
 `--fast` 不跑這條規則（要解碼每張 PNG，最花時間）。
+
+## 引擎專案
+
+規則本身不看引擎，只看檔案格式（PNG、JPEG、WebP、Spine JSON 與 atlas、音效）。任何資料夾都能檢查。
+
+`lib/engines/` 裡的 adapter 從輸入資料夾往上找專案根目錄。認出時只多做兩件事：
+
+- 跳過引擎產生的資料夾，只限專案根目錄那一層（例如 Cocos 的 `library`、`temp`、`local`、`build`）。專案裡更深處同名的資料夾照樣檢查。
+- 讀設計解析度。
+
+認不出時當作一般資料夾：只跳過 `.git`、`node_modules`、`out` 和 `.meta` 檔，設計解析度只能用 `--design`。
+
+目前的 adapter：
+
+- Cocos Creator 2.x（`project.json` + `assets/`）：場景（`.fire`）裡 Canvas 的設計解析度，不只一種時取最常出現的，並在 `design.source` 註明。
+- Cocos Creator 3.x（`settings/v2`）：`settings/v2/packages/project.json` 的 `general.designResolution`，讀不到時同 2.x 讀場景。
+
+新增 adapter 要有真實專案或測試資料可以驗證，不猜。
+
+## 執行環境假設
+
+`thresholds.json` 的 `runtime` 是換算用的假設，不是門檻：每像素 bytes、音效解碼取樣率、每個樣本 bytes。預設值是網頁（WebGL、Web Audio）。報告裡用到它們的數字都是「按這個假設」的上限。
 
 ## 不做的規則
 
