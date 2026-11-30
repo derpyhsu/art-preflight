@@ -22,6 +22,18 @@
 
 `fix` 只刪掉這些區塊，像素資料的位元組原封不動（PNG 的 IDAT、JPEG 的掃描資料、WebP 的 VP8/VP8L）。WebP 另外更新 RIFF 長度和 VP8X 的 EXIF／XMP 旗標。寫出後重新讀一次，比對像素資料的位元組是否相同；不同就不輸出這個檔案，並在 `fixed/` 的清單裡註明。
 
+## fix：無損重新壓縮 PNG
+
+`fix` 另外對每個 PNG（8-bit 以下、非交錯）重新編碼：
+
+- 色彩類型挑能完整裝下每個像素的最小一種：256 色以內用調色盤（2、4、16 色以內用 1、2、4-bit），R＝G＝B 用灰階（有 alpha 時灰階 + alpha），全不透明用 RGB，否則 RGBA。有 ICC 色彩描述檔（iCCP）時不改成灰階。
+- 每一列挑絕對值總和最小的濾波器，也試全部不濾波，先用 zlib 等級 6 選出最小的組合；等級 6 的結果離目標還差 6% 以上就放棄（等級 9 通常只再小幾 %），否則用等級 9 壓最後一次。已經用 pngquant、TinyPNG、zopfli 這類工具壓過的圖，通常壓不贏原檔，會直接略過。
+- 保留 iCCP、sRGB、gAMA、cHRM、pHYs；其他輔助區塊不保留（中繼資料本來就該拿掉）。
+- 寫出前重新解碼，跟原圖解碼後的 RGBA 位元組逐一比對，不同就不用。透明像素的顏色也保留，不清成 0。
+- 比原檔小 `fix.minSaveKb` KB 以上、而且小 `fix.minSaveShare` 以上才寫出。
+
+16-bit、交錯的 PNG 不處理。同一個檔案也有 `image-metadata` 時，先拿掉中繼資料再重新壓縮，只寫出一次。`fixed` 清單的 `steps` 記下做了哪幾步。
+
 ## texture-size
 
 所有圖片檔都列入計算，包括圖集的每一頁。從檔頭讀寬高，GPU 大小 = 寬 × 高 × `runtime.bytesPerPixel`。預設 4，也就是解碼成未壓縮的 RGBA8888（網頁上的 PNG、JPEG、WebP 都是這樣）。使用 ASTC、ETC2 等壓縮貼圖的平台，改 `runtime` 或把這個數字當上限看。
@@ -34,7 +46,18 @@
 
 ## atlas-usage
 
-讀每個 `.atlas`（Spine 的 libGDX 格式，包含 3.x 和 4.x 的寫法）。每一頁：
+讀這些圖集格式（`lib/atlas.js`、`lib/sheets.js`），都換成同一種「頁面 + 區塊」資料：
+
+- Spine `.atlas`（libGDX 文字格式，3.x 和 4.x 的寫法）
+- TexturePacker JSON（hash、array），Phaser、Pixi 等也用這種
+- Phaser 3 multi-atlas JSON（`textures` 陣列）
+- LayaAir `.atlas`（內容是 JSON，`meta.image` 可列多頁，區塊用 `idx` 指定頁）
+- Egret sheet JSON（`file` + `frames`）
+- XML `.plist`（Cocos、TexturePacker 的 format 0–3）。沒寫圖片檔名時，用旁邊同名的 `.png`；也沒有就寫進 `unreadable`。粒子 `.plist` 等沒有 `frames` 的不是圖集，不列
+
+不認得的 JSON 不算圖集，不寫進 `unreadable`。`batch-breaks` 只用 Spine `.atlas` 對應骨架。
+
+每一頁：
 
 - 用量 = 各區塊寬 × 高的總和 ÷ 頁面面積。旋轉過的區塊照實際占用的面積算。
 - 頁面面積達 `atlasUsage.minPagePx`，而且用量低於 `atlasUsage.minUsed` 時列出：頁面檔名、尺寸、GPU 大小、用量，以及重新排版最多可省多少（頁面 GPU 大小 ×（1 − 用量），是上限）。

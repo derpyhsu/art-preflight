@@ -47,10 +47,16 @@ function main(argv) {
   fs.mkdirSync(outDir, { recursive: true });
 
   if (cmd === "fix") {
-    doc.fixed = fix(root, doc, outDir);
+    var last = 0;
+    doc.fixed = fix(root, doc, outDir, { progress: function (i, n) {
+      var now = Date.now();
+      if (process.stderr.isTTY && (now - last > 500 || i === n)) { last = now; process.stderr.write("\rfix " + i + "/" + n + (i === n ? "\n" : "")); }
+    } });
     var ok = doc.fixed.filter(function (x) { return x.pixelsSame; });
     var saved = ok.reduce(function (s, x) { return s + x.before - x.after; }, 0);
-    doc.summary.push("fix：寫出 " + ok.length + " 個檔案到 fixed/，共少了 " + Math.round(saved / 1024) + " KB，像素資料逐位元組相同" + (ok.length < doc.fixed.length ? "；" + (doc.fixed.length - ok.length) + " 個比對不同，沒有寫出" : "") + "。");
+    var nMeta = ok.filter(function (x) { return x.steps.indexOf("metadata") >= 0; }).length;
+    var nPng = ok.filter(function (x) { return x.steps.some(function (s) { return /^recompress/.test(s); }); }).length;
+    doc.summary.push("fix：寫出 " + ok.length + " 個檔案到 fixed/（拿掉中繼資料 " + nMeta + " 個、PNG 重新壓縮 " + nPng + " 個），共少了 " + (saved >= 1048576 ? Math.round(saved / 104857.6) / 10 + " MB" : Math.round(saved / 1024) + " KB") + "，解碼後像素逐位元組相同" + (ok.length < doc.fixed.length ? "；" + (doc.fixed.length - ok.length) + " 個比對不同，沒有寫出" : "") + "。");
   }
 
   fs.writeFileSync(path.join(outDir, "findings.json"), JSON.stringify(doc, null, 2));

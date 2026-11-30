@@ -50,8 +50,8 @@
     "unreadable": { "type": "array", "items": { "type": "string" }, "description": "Files a rule could not parse, relative paths, with the reason." },
     "fixed": {
       "type": "array",
-      "description": "Only after fix: each file written to fixed/, with bytes before and after and whether the pixel data compared equal.",
-      "items": { "type": "object", "properties": { "file": { "type": "string" }, "before": { "type": "number" }, "after": { "type": "number" }, "pixelsSame": { "type": "boolean" } } }
+      "description": "Only after fix: each file written to fixed/, with bytes before and after, whether the decoded pixels compared equal, and the steps taken.",
+      "items": { "type": "object", "properties": { "file": { "type": "string" }, "before": { "type": "number" }, "after": { "type": "number" }, "pixelsSame": { "type": "boolean" }, "steps": { "type": "array", "items": { "type": "string" }, "description": "metadata, recompress:<palette|gray|graya|rgb|rgba>" } } }
     }
   }
 }

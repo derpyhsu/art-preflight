@@ -10,5 +10,6 @@
   "staticSlots": { "minCount": 3, "minPx": 200000 },
   "batchBreaks": { "list": 6, "high": 12 },
   "softDownscale": { "minPx": 65536, "minPsnr": 40, "minDrawn": 0.3, "minSaveMb": 1 },
-  "localeDuplicates": { "minMb": 0.5 }
+  "localeDuplicates": { "minMb": 0.5 },
+  "fix": { "minSaveKb": 4, "minSaveShare": 0.03 }
 }

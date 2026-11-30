@@ -288,3 +288,88 @@ assert.ok(d6.input.kind === "cocos-2x" && d6.design && d6.design.w === 1280, "su
 fs.rmSync(root4, { recursive: true, force: true });
 fs.rmSync(root3Keep, { recursive: true, force: true });
 console.log("smoke ok");
+
+// --- Sprite sheets other than Spine's atlas.
+(function () {
+  var { parseSheet } = require("../lib/sheets");
+  var B = function (s) { return Buffer.from(typeof s === "string" ? s : JSON.stringify(s)); };
+  var tpHash = parseSheet("a.json", B({ frames: { "a.png": { frame: { x: 0, y: 0, w: 100, h: 50 }, rotated: true, trimmed: false }, "b.png": { frame: { x: 50, y: 0, w: 10, h: 10 }, rotated: false } }, meta: { image: "a.png", size: { w: 256, h: 128 } } }));
+  assert.ok(tpHash && tpHash.format === "texturepacker-json" && tpHash.pages[0].w === 256 && tpHash.pages[0].regions.length === 2 && tpHash.pages[0].regions[0].rotate === true, "TexturePacker hash");
+  var tpArr = parseSheet("a.json", B({ frames: [{ filename: "x", frame: { x: 1, y: 2, w: 3, h: 4 } }], meta: { image: "s.png", size: { w: 8, h: 8 } } }));
+  assert.ok(tpArr && tpArr.pages[0].regions[0].name === "x" && tpArr.pages[0].regions[0].h === 4, "TexturePacker array");
+  var multi = parseSheet("m.json", B({ textures: [{ image: "m0.png", size: { w: 64, h: 64 }, frames: [{ filename: "p", frame: { x: 0, y: 0, w: 8, h: 8 } }] }, { image: "m1.png", size: { w: 32, h: 32 }, frames: [] }] }));
+  assert.ok(multi && multi.format === "phaser-multiatlas" && multi.pages.length === 2 && multi.pages[1].file === "m1.png", "Phaser multi-atlas");
+  var laya = parseSheet("ui.atlas", B({ frames: { "ui/a.png": { frame: { idx: 1, x: 0, y: 0, w: 20, h: 20 } }, "ui/b.png": { frame: { idx: 0, x: 0, y: 0, w: 10, h: 10 } } }, meta: { image: "ui.png,ui1.png", prefix: "" } }));
+  assert.ok(laya && laya.pages.length === 2 && laya.pages[1].regions[0].name === "ui/a.png", "LayaAir pages by idx");
+  var egret = parseSheet("e.json", B({ file: "e.png", frames: { f: { x: 0, y: 0, w: 5, h: 6, offX: 0, offY: 0 } } }));
+  assert.ok(egret && egret.format === "egret" && egret.pages[0].file === "e.png" && egret.pages[0].regions[0].h === 6, "Egret");
+  assert.strictEqual(parseSheet("p.json", B({ name: "prefab", data: [1, 2] })), null, "other JSON is not a sheet");
+  var plist = function (frames, meta) {
+    return '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>frames</key><dict>' + frames + "</dict>" + (meta ? "<key>metadata</key><dict>" + meta + "</dict>" : "") + "</dict></plist>";
+  };
+  var p2 = parseSheet("s.plist", B(plist("<key>a.png</key><dict><key>frame</key><string>{{2,4},{30,40}}</string><key>offset</key><string>{0,0}</string><key>rotated</key><true/></dict>", "<key>format</key><integer>2</integer><key>textureFileName</key><string>s.png</string><key>size</key><string>{512,256}</string>")));
+  assert.ok(p2 && p2.pages[0].file === "s.png" && p2.pages[0].w === 512 && p2.pages[0].regions[0].w === 30 && p2.pages[0].regions[0].rotate, "plist format 2");
+  var p3 = parseSheet("s.plist", B(plist("<key>b</key><dict><key>textureRect</key><string>{{0,0},{16,8}}</string><key>textureRotated</key><false/></dict>", "<key>format</key><integer>3</integer><key>realTextureFileName</key><string>t.png</string>")));
+  assert.ok(p3 && p3.pages[0].file === "t.png" && p3.pages[0].regions[0].h === 8, "plist format 3");
+  var p0 = parseSheet("s.plist", B(plist("<key>c</key><dict><key>x</key><integer>1</integer><key>y</key><integer>2</integer><key>width</key><integer>3</integer><key>height</key><integer>4</integer></dict>", "<key>format</key><integer>0</integer><key>textureFileName</key><string>u.png</string>")));
+  assert.ok(p0 && p0.pages[0].regions[0].w === 3, "plist format 0");
+  var particle = '<?xml version="1.0"?><plist version="1.0"><dict><key>maxParticles</key><real>50</real><key>textureFileName</key><string>p.png</string></dict></plist>';
+  assert.strictEqual(parseSheet("fx.plist", B(particle)), null, "particle plist is not a sheet");
+
+  // In a check: a TexturePacker page with low use is listed; a plist without a texture name uses
+  // the .png beside it; a particle plist is not unreadable; Spine skeletons ignore these sheets.
+  var root5 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-sheet-"));
+  var put5 = function (rel, buf) { var f = path.join(root5, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, buf); };
+  put5("ui/big.png", png(2048, 2048));
+  put5("ui/big.json", B({ frames: { a: { frame: { x: 0, y: 0, w: 512, h: 512 } } }, meta: { image: "big.png", size: { w: 2048, h: 2048 } } }));
+  put5("ui/icons.png", png(1024, 1024));
+  put5("ui/icons.plist", B(plist("<key>i</key><dict><key>frame</key><string>{{0,0},{100,100}}</string></dict>", "<key>format</key><integer>2</integer>")));
+  put5("fx/spark.plist", B(particle));
+  var d7 = check(root5, {});
+  var au = d7.findings.filter(function (f) { return f.rule === "atlas-usage" && typeof f.numbers.used === "number"; });
+  assert.ok(au.some(function (f) { return f.file === "ui/big.png" && f.numbers.atlas === "ui/big.json"; }), "TexturePacker page use");
+  assert.ok(au.some(function (f) { return f.file === "ui/icons.png" && f.numbers.atlas === "ui/icons.plist"; }), "plist page from the .png beside it");
+  assert.strictEqual(d7.input.files.atlases, 2, "two sheets counted as atlases");
+  assert.ok(!(d7.unreadable || []).some(function (u) { return /spark/.test(u); }), "particle plist not unreadable");
+  fs.rmSync(root5, { recursive: true, force: true });
+  console.log("sheets ok");
+})();
+
+// --- Lossless PNG recompression.
+(function () {
+  var { recompress, crc32 } = require("../lib/pngopt");
+  var { decodeRGBA } = require("../lib/png");
+  var same = function (a, b) { var x = decodeRGBA(a), y = decodeRGBA(b); return x.w === y.w && x.h === y.h && Buffer.compare(Buffer.from(x.rgba), Buffer.from(y.rgba)) === 0; };
+  var withChunk = function (buf, type, data) {
+    var c = Buffer.alloc(12 + data.length); c.writeUInt32BE(data.length, 0); c.write(type, 4, "latin1"); data.copy(c, 8);
+    c.writeUInt32BE(crc32(c.subarray(4, 8 + data.length)), 8 + data.length);
+    return Buffer.concat([buf.subarray(0, 33), c, buf.subarray(33)]);
+  };
+  // Four colors, stored as RGBA: becomes a palette image.
+  var few = pngRGBA(300, 300, function (x) { return x < 150 ? 255 : 0; }, function (x, y) { return (x >> 4) & 1 ? [255, 0, 0] : y & 1 ? [0, 0, 255] : [10, 20, 30]; });
+  var r1 = recompress(few);
+  assert.ok(r1 && r1.kind === "palette" && r1.buf.length < few.length && same(few, r1.buf), "few colors → palette, lossless");
+  // Gray, opaque, many levels: becomes gray.
+  var grayImg = pngRGBA(300, 300, function () { return 255; }, function (x, y) { var v = (x + y * 3) & 255; return [v, v, v]; });
+  var r2 = recompress(grayImg);
+  assert.ok(r2 && r2.kind === "gray" && same(grayImg, r2.buf), "gray → gray");
+  // With an ICC profile it stays color, and keeps the profile.
+  var icc = withChunk(grayImg, "iCCP", Buffer.concat([Buffer.from("p\0\0"), zlib.deflateSync(Buffer.alloc(64))]));
+  var r3 = recompress(icc);
+  assert.ok(r3 && r3.kind !== "gray" && r3.kind !== "graya" && r3.buf.indexOf("iCCP") > 0 && same(icc, r3.buf), "ICC keeps color type and profile");
+  // 16-bit is left alone.
+  var b16 = Buffer.from(grayImg); b16[24] = 16;
+  assert.strictEqual(recompress(b16), null, "16-bit skipped");
+  // fix writes it with the step named.
+  var root6 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-opt-"));
+  fs.mkdirSync(path.join(root6, "in", "ui"), { recursive: true });
+  fs.writeFileSync(path.join(root6, "in", "ui", "few.png"), few);
+  var d8 = check(path.join(root6, "in"), {});
+  var T8 = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "protocol", "thresholds.json"), "utf8")); T8.fix.minSaveKb = 1;
+  var out8 = fix(path.join(root6, "in"), d8, path.join(root6, "out"), { thresholds: T8 });
+  assert.ok(out8.length === 1 && out8[0].steps[0] === "recompress:palette" && out8[0].after < out8[0].before, "fix recompresses " + JSON.stringify(out8));
+  assert.ok(same(few, fs.readFileSync(path.join(root6, "out", "fixed", "ui", "few.png"))), "fixed file decodes the same");
+  assert.ok(Buffer.compare(fs.readFileSync(path.join(root6, "in", "ui", "few.png")), few) === 0, "input untouched");
+  fs.rmSync(root6, { recursive: true, force: true });
+  console.log("pngopt ok");
+})();

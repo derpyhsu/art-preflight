@@ -9,6 +9,7 @@
 > - **v0.1（可用）**：`image-metadata`（含 `fix`）、`texture-size`、`atlas-usage` 的頁面用量、`audio-size`，加上報告。只讀檔頭和區塊結構，一個 2000 張圖的 Cocos 專案約 2–3 秒跑完。
 > - **v0.2（可用）**：`fill-layers`、`atlas-usage` 的透明邊（解碼 PNG、計算 Spine 骨架姿勢）。一個 Cocos 專案約 2–9 秒。
 > - **v0.3（可用）**：`setup-pose-hidden`、`alpha-hidden`、`static-slots`、`batch-breaks`、`locale-duplicates`、`soft-downscale`。要解碼每張 PNG，一個 Cocos 專案約 16–32 秒；加 `--fast` 跳過 `soft-downscale`。名稱亂碼的規則不做：本機 2511 個骨架掃過沒有一個有亂碼。
+> - **v0.4（可用）**：不綁引擎（`lib/engines/` adapter）；讀 TexturePacker JSON、Phaser multi-atlas、LayaAir、Egret、`.plist` 圖集；`fix` 加 PNG 無損重新壓縮。
 
 ## 給誰用
 
@@ -22,7 +23,7 @@ node cli.js check <資料夾> [--design 1280x720] [--fast]
 node cli.js fix <資料夾>
 ```
 
-`check` 產生報告（`--fast` 跳過最花時間的 `soft-downscale`）；`fix` 另外把可以無損拿掉中繼資料的圖寫到輸出資料夾的 `fixed/`。`npm test` 跑自帶的測試，測試檔案由腳本產生。
+`check` 產生報告（`--fast` 跳過最花時間的 `soft-downscale`）；`fix` 另外把可以無損變小的圖寫到輸出資料夾的 `fixed/`：拿掉中繼資料，以及 PNG 重新壓縮（改用最小的色彩類型、重新挑濾波器，解碼後像素逐位元組相同才寫出）。`npm test` 跑自帶的測試，測試檔案由腳本產生。
 
 只要 Node 18 以上。沒有其他相依套件，也不需要 MCP。
 
@@ -32,7 +33,7 @@ node cli.js fix <資料夾>
 |---|---|---|
 | `image-metadata` | PNG、JPEG、WebP 夾帶的中繼資料（Photoshop XMP、Exif、文字區塊）。例如 `photoshop:DocumentAncestors` 會越存越大，一張圖多出好幾 MB | 可自動拿掉，像素不變 |
 | `texture-size` | 單邊超過 2048 或 4096 的圖、檔案比沒壓縮還大的圖，以及每張圖在 GPU 上的大小（按未壓縮 RGBA8888 計，可在 `runtime` 改） | 列出 |
-| `atlas-usage` | 圖集每一頁實際用到的面積比例，和透明邊很大的區塊 | 列出，附可省的 MB |
+| `atlas-usage` | 圖集每一頁實際用到的面積比例，和透明邊很大的區塊。讀 Spine `.atlas`、TexturePacker JSON、Phaser multi-atlas、LayaAir、Egret、`.plist` | 列出，附可省的 MB |
 | `fill-layers` | Spine 每段動畫最多同時畫幾層全螢幕（附件面積加總 ÷ 設計解析度），以及哪些 slot 占最多（**估算**） | 列出 |
 | `soft-downscale` | 縮成一半再放大，幾乎看不出差別的 PNG 或圖集區塊（光暈、柔邊、模糊遠景） | 列出，附 PSNR 和可省的 MB |
 | `locale-duplicates` | 不同語系資料夾裡內容完全相同的圖 | 列出，附多出的 MB |
@@ -67,7 +68,7 @@ node cli.js fix <資料夾>
 
 ## 輸入
 
-任何資料夾：Spine 匯出資料夾、美術交件包、或任一引擎專案的資源資料夾。規則只看檔案格式（PNG、JPEG、WebP、Spine JSON 與 `.atlas`、mp3、ogg、wav），不看引擎。
+任何資料夾：Spine 匯出資料夾、美術交件包、或任一引擎專案的資源資料夾。規則只看檔案格式（PNG、JPEG、WebP、Spine JSON、各種圖集格式、mp3、ogg、wav），不看引擎。
 
 認得出引擎專案時會多做兩件事：跳過引擎在專案根目錄產生的資料夾、讀設計解析度。目前認得 Cocos Creator 2.x、3.x；其他引擎當作一般資料夾，設計解析度用 `--design` 指定。adapter 在 `lib/engines/`，新增時要有真實專案驗證。
 
