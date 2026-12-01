@@ -331,6 +331,18 @@ fs.rmSync(outL, { recursive: true, force: true });
 // Static layers: only their overlap is saved by merging. sky, far and hill are 300x300 at the
 // origin (hill 5 to the side), so about 2 x 300 x 295 overlaps.
 assert.ok(Math.abs(stbg.numbers.overlapPx - 2 * 300 * 295) / (2 * 300 * 295) < 0.03, "static overlap " + stbg.numbers.overlapPx);
+// The report: pictures are the input's own files copied to images/, every one it points to exists.
+(function () {
+  var { html, copyImages } = require("../lib/report");
+  var outR = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-report-"));
+  var page = html(doc3, { images: copyImages(root3, doc3, outR) });
+  assert.ok(!/slot-page-perf/.test(page) && !/data-role/.test(page), "report has no other tool and no role views");
+  var urls = (page.match(/url\(&quot;images\/[^&]+&quot;\)/g) || []).map(function (u) { return decodeURIComponent(u.slice(10, -7)); });
+  assert.ok(urls.length > 0, "report shows pictures");
+  urls.forEach(function (u) { assert.ok(fs.existsSync(path.join(outR, u)), "picture copied: " + u); });
+  assert.ok(doc3.findings.filter(function (f) { return f.rule === "alpha-hidden" && f.file === "spine/fx.json"; })[0].images[0].crop, "Spine card crops its texture from the atlas page");
+  fs.rmSync(outR, { recursive: true, force: true });
+})();
 var root3Keep = root3;
 // --- Engines: a plain folder keeps local/ and build/; a Cocos project skips them only at its root.
 var root4 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-eng-"));

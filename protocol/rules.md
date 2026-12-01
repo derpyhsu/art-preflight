@@ -1,6 +1,6 @@
 # 檢查規則
 
-數字門檻全部讀 `protocol/thresholds.json`。每條 finding 都要帶：規則 id、檔案（相對於輸入資料夾的路徑），以及判斷時用到的數字。規則沒有觸發，就不寫進 `findings`；跑過的規則列在 `checked`，報告裡顯示「已檢查，0 條」。
+數字門檻全部讀 `protocol/thresholds.json`。每條 finding 都要帶：規則 id、檔案（相對於輸入資料夾的路徑），以及判斷時用到的數字。規則沒有觸發，就不寫進 `findings`；跑過的規則列在 `checked`，報告的摘要寫出「已檢查、沒有問題」的規則。
 
 判斷由 `cli.js` 呼叫各規則的程式完成。不要手寫 findings。要改規則，同時改這份文件和程式。
 
@@ -11,7 +11,7 @@
 - **P2**：沒到上面的 `fill-layers`、`alpha-hidden`、`batch-breaks`；`setup-pose-hidden`（要看程式怎麼顯示骨架，最高 P2）；記憶體達 `priority.p2MemoryMb` MB，或下載量達 `priority.p2DownloadMb` MB。
 - **P3**：其他，以及 `static-slots`。
 
-同一個素材（骨架的 `.json` 與它的圖集、頁面，或同一個檔案）的 finding 互相寫在 `related`：例如透明度藏圖改掉後，疊層也會變少，兩條的數字不能相加。報告的總覽以素材為單位計數。
+同一個素材（骨架的 `.json` 與它的圖集、頁面，或同一個檔案）的 finding 互相寫在 `related`。各條各自獨立，數字不能相加：例如同一個骨架的疊層和透明度藏圖，算的是不同時刻、不同透明度範圍（疊層只算 alpha 達 `fillLayers.alphaVisible` 的，自動修正只改低於它的），改掉一條不會讓另一條的數字變少。報告的總覽以素材為單位計數，每個素材算它最高的那一級。
 
 `actions[].unattended` 只有無損的動作是 true；其他可自動的動作（`auto`）都要人看過畫面，agent 不能沒問就套用。
 
@@ -23,11 +23,14 @@
 - `where`：檔案、骨架、圖集（共用頁面時列出所有圖集）、動畫、時間、slot、區塊、語系。
 - `outcome`：改了之後會怎樣，先寫結果再寫原因。`kind` 是 `fill`（每幀少畫多少）、`draws`（繪製次數）、`glitch`（畫面瑕疵）、`memory`（記憶體 MB）、`download`（玩家的下載量，附按 `runtime.downloadMbps` 換算的秒數）、`storage`（建置包、熱更新、CDN 的容量，玩家下載不變）。
 - `certainty`：`exact`（從檔案數出來的）、`estimate`（算出來的）、`upper`（最多能省的量）。`overlaps` 列出可省量會重疊的規則，不能相加。
-- `risks`：通用的風險代碼（例如 `code-may-control`、`changes-mix`、`moves-path`）。文字在 `lib/catalog.js`；引擎 adapter 可以用 `riskNotes` 補上該引擎的說法。
+- `risks`：通用的風險代碼（例如 `code-may-control`、`changes-mix`、`moves-path`）。報告只在卡片上寫會改變改法的那幾個（`lib/catalog.js` 的 `RISKS`）；其他代碼留給 agent 讀。引擎 adapter 的 `riskNotes` 寫在 findings.json。
 - `actions`：可用的改法，`auto` 表示 `apply` 能自動做，`safety` 是 `lossless`、`art-review`（要看過畫面）或 `rd-confirm`（要先問 RD）。
-- `owner`：通常由誰改（美術、RD、音效）。
+- `owner`：通常由誰改（美術、RD、音效）。報告不依職能分開。
+- `images`：報告要顯示的原圖：輸入資料夾裡的檔案路徑和尺寸；Spine 的貼圖另帶 `crop`（在圖集頁上的位置，`rotate` 表示圖集裡轉了 90 度存放）；`marks` 是要框起來的區塊。圖集頁的實際尺寸跟 `.atlas` 記錄的不同時（`.atlas` 可能是舊的），不裁圖，也不檢查那頁的透明邊和縮半，寫進 `unreadable`。
 
-報告的「為什麼」「玩家會看到」「美術怎麼改」「RD 怎麼做」都從 `lib/catalog.js` 依規則與風險代碼產生，不寫在各規則的程式裡。
+文件層級另帶 `thresholds`（這次用的門檻）與 `runtime`（換算用的假設）。
+
+報告依資源分區（Spine、圖集、圖片、音訊；圖片規則落在圖集頁上的歸圖集），區內再依問題類型分。每個問題類型的「原理」「怎麼算」「何時列出」「看不到的」寫一次，文字在 `lib/catalog.js`，不寫在各規則的程式裡。每張卡片是：原圖、名稱與檔案類型、問題（含數字）、建議（開頭寫在哪裡改）、預期（算得出來的可省量）或目標（要手動降到的門檻）；路徑和同素材的其他條用灰字。P3 預設收起來。原圖複製到報告旁邊的 `images/`，整個資料夾可以直接傳給別人；Spine 從圖集頁裁出那張貼圖，不另外畫圖。
 
 標成**估算**的規則只看檔案內容。程式在執行時設定的透明度、位置、縮放、顯示狀態都看不到。報告裡這類 finding 會寫明是估算；實際數字要在遊戲執行時量。
 

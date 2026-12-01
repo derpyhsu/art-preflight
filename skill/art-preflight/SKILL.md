@@ -10,8 +10,8 @@ Read [AGENTS.md](../../AGENTS.md), [rules](../../protocol/rules.md) and [thresho
 ## Run
 
 1. Get the folder path from the user: any art folder: a Spine export, a handover package, or an engine project's asset folder. The rules read file formats only, not the engine. Not a build output.
-2. `node cli.js check "<folder>"`. Add `--design WxH` when the user gives a design resolution; otherwise the CLI reads it from a recognized project (`lib/engines/`, currently Cocos Creator 2.x and 3.x). A 2000-image project takes 25–40 s; `--fast` (about 20 s) skips PNG decoding, so no `soft-downscale` and no atlas transparent margins.
-3. Read only `summary` from the printed `findings.json` path. Relay it in a few lines, give the `report.html` path, and say which findings are estimates.
+2. `node cli.js check "<folder>"`. Add `--design WxH` when the user gives a design resolution; otherwise the CLI reads it from a recognized project (`lib/engines/`, currently Cocos Creator 2.x and 3.x). A 2000-image project takes 10–75 s (the first read is the slowest); `--fast` (about 20 s) skips PNG decoding, so no `soft-downscale` and no atlas transparent margins.
+3. Read only `summary` from the printed `findings.json` path. Relay it in a few lines, give the report folder path (report.html plus images/, the pictures it shows; pass on the whole folder), and say which findings are estimates.
 4. If `summary` says the design resolution was not found, ask the user for it and run again with `--design`. Do not guess one.
 5. Offer `fix` (strips metadata and recompresses PNGs losslessly; a 2000-image project takes a few minutes). Only on a yes: `node cli.js fix "<folder>"`. Tell the user where `fixed/` is, how many files and bytes it saved, and that every written file decodes to the same pixels (or which did not and were left out). Copying the files back is the user's call; never write into the input folder.
 

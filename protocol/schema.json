@@ -247,6 +247,22 @@
             "type": "string",
             "description": "With variants: the path with the language folder as *."
           },
+          "images": {
+            "type": "array",
+            "description": "Original pictures the report shows: a file in the input (path, width, height), optionally a crop of an atlas page (rotate: stored 90 degrees counter-clockwise) and rectangles to mark.",
+            "items": {
+              "type": "object",
+              "required": ["file", "w", "h"],
+              "properties": {
+                "file": { "type": "string" },
+                "w": { "type": "number" },
+                "h": { "type": "number" },
+                "crop": { "type": "object", "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "w": { "type": "number" }, "h": { "type": "number" }, "rotate": { "type": "boolean" } } },
+                "marks": { "type": ["array", "null"] },
+                "label": { "type": "string" }
+              }
+            }
+          },
           "contents": {
             "type": "array",
             "description": "With variants: one entry per distinct file content. apply edits each file with its own content's actions.",
@@ -342,6 +358,10 @@
           }
         }
       }
+    },
+    "thresholds": {
+      "type": "object",
+      "description": "protocol/thresholds.json as used for this run."
     },
     "runtime": {
       "type": "object",

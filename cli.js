@@ -4,14 +4,14 @@
 //   node cli.js fix   <folder> [--out <dir>]
 //   node cli.js apply <folder> --ids <id,id,...> [--findings <findings.json>] [--out <dir>]
 //     Only the findings a person picked; there is no "apply everything" switch.
-// Writes out/<utc>-<slug>/findings.json and report.html; fix also writes fixed/. Never writes into
-// the input folder.
+// Writes out/<utc>-<slug>/findings.json, report.html and images/ (copies of the pictures the report
+// shows); fix also writes fixed/. Never writes into the input folder.
 "use strict";
 var fs = require("fs");
 var path = require("path");
 var { check } = require("./lib/check");
 var { fix } = require("./lib/fix");
-var { html } = require("./lib/report");
+var { html, copyImages } = require("./lib/report");
 var { apply } = require("./lib/apply");
 
 function main(argv) {
@@ -39,7 +39,7 @@ function main(argv) {
     if (!m) { console.error("--design 要寫成 寬x高，例如 1280x720"); return 2; }
     design = { w: Number(m[1]), h: Number(m[2]), source: "--design 參數" };
   }
-  if (cmd === "apply" && !args.ids) { console.error("apply 要給 --ids：在報告的「可以自動修正的項目」勾選後複製指令"); return 2; }
+  if (cmd === "apply" && !args.ids) { console.error("apply 要給 --ids：報告的「可以自動修正的項目」列出編號，選好要修的再執行"); return 2; }
   var doc = args.findings ? JSON.parse(fs.readFileSync(path.resolve(args.findings), "utf8")) : check(root, { design: design, fast: !!args.fast });
   if (args.fast) doc.summary.push("--fast：沒有解碼 PNG，soft-downscale 和圖集透明邊沒有執行。");
 
@@ -72,7 +72,7 @@ function main(argv) {
     // The report again, now with what apply wrote.
     doc.applied = res;
     fs.writeFileSync(path.join(outDir, "findings.json"), JSON.stringify(doc, null, 2));
-    fs.writeFileSync(path.join(outDir, "report.html"), html(doc));
+    fs.writeFileSync(path.join(outDir, "report.html"), html(doc, { images: copyImages(root, doc, outDir) }));
     console.log("report:   " + path.join(outDir, "report.html"));
     res.forEach(function (r) {
       console.log((r.ok ? "✓ " : "✗ ") + (r.file || r.id) + (r.ok ? "：" + (r.changes || []).length + " 處" : "：" + r.reason));
@@ -89,7 +89,8 @@ function main(argv) {
   }
 
   fs.writeFileSync(path.join(outDir, "findings.json"), JSON.stringify(doc, null, 2));
-  fs.writeFileSync(path.join(outDir, "report.html"), html(doc));
+  // The report shows the input's own pictures, copied to images/ so the folder can be passed on.
+  fs.writeFileSync(path.join(outDir, "report.html"), html(doc, { images: copyImages(root, doc, outDir) }));
   doc.summary.forEach(function (s) { console.log("- " + s); });
   console.log("findings: " + path.join(outDir, "findings.json"));
   console.log("report:   " + path.join(outDir, "report.html"));
