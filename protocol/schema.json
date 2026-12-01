@@ -151,7 +151,7 @@
               "kind",
               "text"
             ],
-            "description": "What changes after the fix, in plain words first. kind: fill | draws | glitch | memory | download; plus layers, from, floor, mb or bytes.",
+            "description": "What changes after the fix, in plain words first. kind: fill | draws | glitch | memory | download | storage; plus layers, from, floor, mb or bytes.",
             "properties": {
               "kind": {
                 "enum": [
@@ -159,7 +159,8 @@
                   "draws",
                   "glitch",
                   "memory",
-                  "download"
+                  "download",
+                  "storage"
                 ]
               },
               "text": {
@@ -240,11 +241,25 @@
             "items": {
               "type": "string"
             },
-            "description": "Language folders with the same finding; the row stands for all of them."
+            "description": "Every language folder this row stands for, including languages whose file is byte-identical to another's."
           },
           "template": {
             "type": "string",
             "description": "With variants: the path with the language folder as *."
+          },
+          "contents": {
+            "type": "array",
+            "description": "With variants: one entry per distinct file content. apply edits each file with its own content's actions.",
+            "items": {
+              "type": "object",
+              "required": ["locales", "files", "title", "actions"],
+              "properties": {
+                "locales": { "type": "array", "items": { "type": "string" } },
+                "files": { "type": "array", "items": { "type": "string" }, "description": "This content's files, its byte-identical copies included." },
+                "title": { "type": "string" },
+                "actions": { "type": "array", "description": "This content's auto actions." }
+              }
+            }
           },
           "priority": {
             "enum": [

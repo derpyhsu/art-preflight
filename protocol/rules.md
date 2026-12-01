@@ -21,7 +21,7 @@
 
 - `id`：穩定編號，`apply` 用它挑要做的項目。
 - `where`：檔案、骨架、圖集（共用頁面時列出所有圖集）、動畫、時間、slot、區塊、語系。
-- `outcome`：改了之後會怎樣，先寫結果再寫原因。`kind` 是 `fill`（每幀少畫多少）、`draws`（繪製次數）、`glitch`（畫面瑕疵）、`memory`（記憶體 MB）、`download`（下載量，附按 `runtime.downloadMbps` 換算的秒數）。
+- `outcome`：改了之後會怎樣，先寫結果再寫原因。`kind` 是 `fill`（每幀少畫多少）、`draws`（繪製次數）、`glitch`（畫面瑕疵）、`memory`（記憶體 MB）、`download`（玩家的下載量，附按 `runtime.downloadMbps` 換算的秒數）、`storage`（建置包、熱更新、CDN 的容量，玩家下載不變）。
 - `certainty`：`exact`（從檔案數出來的）、`estimate`（算出來的）、`upper`（最多能省的量）。`overlaps` 列出可省量會重疊的規則，不能相加。
 - `risks`：通用的風險代碼（例如 `code-may-control`、`changes-mix`、`moves-path`）。文字在 `lib/catalog.js`；引擎 adapter 可以用 `riskNotes` 補上該引擎的說法。
 - `actions`：可用的改法，`auto` 表示 `apply` 能自動做，`safety` 是 `lossless`、`art-review`（要看過畫面）或 `rd-confirm`（要先問 RD）。
@@ -29,7 +29,7 @@
 
 報告的「為什麼」「玩家會看到」「美術怎麼改」「RD 怎麼做」都從 `lib/catalog.js` 依規則與風險代碼產生，不寫在各規則的程式裡。
 
-標成**估算**的規則只看檔案內容。程式在執行時設定的透明度、位置、縮放、顯示狀態都看不到。報告裡這類 finding 會寫明是估算，並指向 slot-page-perf 取得實測數字。
+標成**估算**的規則只看檔案內容。程式在執行時設定的透明度、位置、縮放、顯示狀態都看不到。報告裡這類 finding 會寫明是估算；實際數字要在遊戲執行時量。
 
 ## image-metadata
 
@@ -80,7 +80,7 @@
 
 不認得的 JSON 不算圖集，不寫進 `unreadable`。`batch-breaks` 只用 Spine `.atlas` 對應骨架。
 
-同一張頁面圖被好幾個圖集列出時（同一個骨架匯出兩份、留著舊的圖集），只檢查一次，用列出最多區塊的那個圖集，其他圖集寫在 `where.atlases`。
+同一張頁面圖被好幾個圖集列出時（同一個骨架匯出兩份、留著舊的圖集、兩個骨架打包在一起），只檢查一次。區塊用所有圖集列在這頁的聯集（同名、同位置的只算一次），所以不會因為只看其中一個圖集而低估用量。列出最多區塊的那個圖集寫在 `where.atlas`，全部寫在 `where.atlases`。
 
 每一頁：
 
@@ -94,10 +94,11 @@ PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.tri
 讀每個 Spine `.json`，算出骨架在初始姿勢和每段動畫中，同一時間畫了多少面積。
 
 - 骨骼：照 `bones` 的父子關係算世界座標（平移、旋轉、縮放、斜切），依骨骼的 `transform` 繼承模式（normal、onlyTranslation、noRotationOrReflection、noScale、noScaleOrReflection）照 Spine 執行環境的算法處理。動畫的 rotate、translate、scale、shear 時間軸以線性內插取值，曲線也當線性處理。IK、transform、path 約束不計算。
-- 附件：每個 slot 當下的附件（初始姿勢加上 attachment 時間軸）。region 用四個角換算到世界座標後的面積；mesh 用頂點（含權重）換算到世界座標後的多邊形面積。deform 時間軸不計算。boundingbox、point、path 不算面積。clipping 不扣面積。
+- 附件：每個 slot 當下的附件（初始姿勢加上 attachment 時間軸）。region 用四個角換算到世界座標後的面積；圖集匯出時裁掉了透明邊（`.atlas` 的 `orig`／`offset`，4.x 的 `offsets`）時，跟執行環境一樣只算裁過的那塊四邊形；mesh 用頂點（含權重）換算到世界座標後的多邊形面積。deform 時間軸不計算。boundingbox、point、path 不算面積。clipping 不扣面積。
 - 透明度：slot 顏色 × color（或 rgba）時間軸 × 附件顏色的 alpha。alpha 低於 `fillLayers.alphaVisible` 的不計入面積。
 - 取樣：每段動畫從 0 秒到最後一個關鍵影格，每 `fillLayers.sampleSec` 取一次。
 - 層數 = 該時間點所有計入的附件面積加總 ÷（設計寬 × 設計高）。骨架在畫面上的位置不知道，所以不扣掉畫面外的部分，只把每一片附件最多算成 1 層（超出整個畫面的部分不會畫）。假設節點縮放是 1。
+- 放大倍率（`numbers.topSlots[].scale`）= √（這片在畫面上的面積，截成 1 層之前 ÷ 它用到的貼圖像素）。region 的貼圖像素是圖集裡那塊的寬×高（`texW`×`texH`）；mesh 是 UV 蓋到的部分。找不到圖集時改跟 JSON 裡的附件尺寸比。`screens` 是這片截之前約幾個畫面大。
 
 每個骨架列出層數最高的動畫、時間點、層數，以及占最多的前 `fillLayers.topSlots` 個 slot（名稱、混合模式、層數）。峰值達 `fillLayers.list` 時列出，達 `fillLayers.high` 時標成 `high`。加色（additive）、濾色（screen）的 slot 另外註明，因為它們通常是全螢幕的光暈。
 
@@ -107,7 +108,7 @@ PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.tri
 
 讀 mp3、ogg（Vorbis、Opus）、wav 的檔頭，取得長度、取樣率、聲道數。讀不到的格式寫進 `unreadable`，不猜。
 
-解碼後大小 = 長度 × `runtime.audioDecodeRate` × 聲道數 × `runtime.audioBytesPerSample`。預設值是瀏覽器 Web Audio 的做法：整段解碼成 32-bit 浮點，取樣率是 AudioContext 的取樣率（通常 48 kHz），跟檔案本身的取樣率和位元率無關。原生平台或串流播放時，改 `runtime` 或只把這個數字當上限看。
+解碼後大小 = 長度 × `runtime.audioDecodeRate` × 聲道數 × `runtime.audioBytesPerSample`。預設值是瀏覽器 Web Audio 的做法：整段解碼成 32-bit 浮點，取樣率是 AudioContext 的取樣率（通常 48 kHz），跟檔案本身的取樣率和位元率無關。解碼後的資料從載入起一直留在記憶體，到釋放為止，不是只有播放時才占。原生平台或串流播放時，改 `runtime` 或只把這個數字當上限看。
 
 - 立體聲，而且長度不超過 `audio.sfxMaxSec`：全部合成一條 `note`，列出檔案和合計大小；轉成單聲道最多少一半。左右聲道是否相同沒有檢查（`stereo-image` 風險）。
 - 長度達 `audio.longSec`：`note`，寫長度和解碼後大小；改法是串流播放或縮短循環段。
@@ -135,27 +136,27 @@ finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fi
 
 ## static-slots（估算）
 
-逐段動畫看：這段動畫裡，slot 的每條 slot 時間軸（顏色、附件）都只有一個值（所有關鍵幀除了時間和曲線都相同，或沒有時間軸），沒有 deform 時間軸；掛的骨骼和所有上層骨骼的骨骼時間軸也都只有一個值，且不受 IK、transform、path 約束：算這段動畫的靜態 slot。附件可以是初始姿勢掛的，也可以是動畫第 0 秒才掛上的（背景常把天空、遠景分在不同動畫各自打開）。面積不到畫面 0.5% 的不算。動畫開始時看得到的靜態 slot 達 `staticSlots.minCount` 個、合計面積達 `staticSlots.minPx` 時，列出靜態面積最大的那段動畫的 slot 名稱與面積，以及其他也達門檻的動畫。在別的動畫會動的 slot 標出動畫名（`movesIn`），不建議合併；`outcome` 只算所有動畫都不動的那些。一律 `note`。程式是否另外控制這些節點，檔案裡看不到。
+逐段動畫看：這段動畫裡，slot 的每條 slot 時間軸（顏色、附件）都只有一個值（所有關鍵幀除了時間和曲線都相同，或沒有時間軸），沒有 deform 時間軸；掛的骨骼和所有上層骨骼的骨骼時間軸也都只有一個值，且不受 IK、transform、path 約束：算這段動畫的靜態 slot。附件可以是初始姿勢掛的，也可以是動畫第 0 秒才掛上的（背景常把天空、遠景分在不同動畫各自打開）。面積不到畫面 0.5% 的不算。動畫開始時看得到的靜態 slot 達 `staticSlots.minCount` 個、合計面積達 `staticSlots.minPx` 時，列出靜態面積最大的那段動畫的 slot 名稱與面積，以及其他也達門檻的動畫。在別的動畫會動的 slot 標出動畫名（`movesIn`），不建議合併；`outcome` 只算所有動畫都不動的那些：合成一張只省得到彼此重疊的部分（各片面積加總 − 聯集面積，用動畫第 0 秒的三角形算；`numbers.overlapPx`），另外少算幾個 slot。互不重疊的片合成一張幾乎不省填色。一律 `note`。程式是否另外控制這些節點，檔案裡看不到。
 
 ## batch-breaks（估算）
 
 需要找得到骨架的圖集：同資料夾、同檔名的 `.atlas`，否則同資料夾裡唯一的 `.atlas`。找不到就不檢查。
 
-依 `slots` 的繪製順序，把當下畫出的附件（alpha 為 0 的也算，因為照樣會畫）逐一比對：跟前一片的圖集頁或混合模式不同，就多一次 draw call；兩者都變時記成換圖集頁。clipping 附件另外計數，並打斷合批。取初始姿勢和每段動畫每個取樣點裡最多的一個。達 `batchBreaks.list` 時列出，達 `batchBreaks.high` 時標成 `high`。列出動畫、時間、draw call 數、換頁與換混合模式的次數、最常見的切換，以及前幾個切換發生在哪兩個 slot 之間（`numbers.edges`）。drawOrder 時間軸不計算；骨架以外的 UI 也會打斷合批，這裡看不到。
+依 `slots` 的繪製順序，把當下畫出的附件（alpha 為 0 的也算，因為照樣會畫）逐一比對：跟前一片的圖集頁或混合模式不同，就多一次 draw call；兩者都變時記成換圖集頁。clipping 附件另外計數：Spine 執行環境在 CPU 上裁三角形，裁完照樣放在同一批，所以預設不打斷合批（被裁的三角形越多、裁切多邊形邊越多，CPU 越重）。引擎改用 stencil 遮罩時，把 `runtime.clippingBreaksBatch` 設成 `true`：clipping 會打斷合批，最少次數再加上每個遮罩 2 次。取初始姿勢和每段動畫每個取樣點裡最多的一個。達 `batchBreaks.list` 時列出，達 `batchBreaks.high` 時標成 `high`。列出動畫、時間、draw call 數、換頁與換混合模式的次數、最常見的切換，以及前幾個切換發生在哪兩個 slot 之間（`numbers.edges`）。drawOrder 時間軸不計算；骨架以外的 UI 也會打斷合批，這裡看不到。
 
 ## locale-duplicates
 
-路徑裡的語系資料夾：上一層資料夾名稱含 `lang`、`locale`、`i18n`、`l10n`、`translat` 時，形狀像語系代碼的名稱（2–3 個英文字母，或 `zh-TW`、`pt_BR` 這種寫法）都算；否則名稱必須是已知的語系代碼（ISO 639-1、常見的 ISO 639-2、Windows 三字母代碼，`bg` 除外，因為通常是背景），而且同一層至少還有一個已知語系代碼的資料夾。`ui`、`fx` 這類資料夾不算。把這段換成 `*`當作同一張圖的不同語系版本。同一個 `*` 路徑在 2 個以上的語系裡逐位元組相同，就是重複。每個 `*` 資料夾合成一條 finding：哪些圖、幾份、哪些語系相同、哪些語系內容不同、多出多少檔案大小。影響只算下載與安裝包；玩家一次只載一個語系，記憶體不算。改法是「沒有該語系的版本就讀預設語系」，要 RD 改載入路徑。多出的檔案大小達 `localeDuplicates.minMb` 才列。一律 `note`。
+路徑裡的語系資料夾：上一層資料夾名稱含 `lang`、`locale`、`i18n`、`l10n`、`translat` 時，形狀像語系代碼的名稱（2–3 個英文字母，或 `zh-TW`、`pt_BR` 這種寫法）都算；否則名稱必須是已知的語系代碼（ISO 639-1、常見的 ISO 639-2、Windows 三字母代碼，`bg` 除外，因為通常是背景），而且同一層至少還有一個已知語系代碼的資料夾。`ui`、`fx` 這類資料夾不算。把這段換成 `*`當作同一張圖的不同語系版本。同一個 `*` 路徑在 2 個以上的語系裡逐位元組相同，就是重複。每個 `*` 資料夾合成一條 finding：哪些圖、幾份、哪些語系相同、哪些語系內容不同、多出多少檔案大小。影響只算建置包、熱更新、CDN 的容量（`outcome.kind` 是 `storage`）；玩家只下載自己的語系，下載量和記憶體都不變。改法是「沒有該語系的版本就讀預設語系」，要 RD 改載入路徑。多出的檔案大小達 `localeDuplicates.minMb` 才列。一律 `note`。
 
 ## 只差語系的 finding
 
-任何規則的 finding，檔案路徑只差語系資料夾、標題一樣的，合成一條：`template` 是把語系換成 `*` 的路徑，`variants` 列出語系。`apply` 會對每個語系的檔案都做。
+同一條規則的 finding，檔案路徑只差語系資料夾的，合成一條（數字略有不同也合；`atlas-usage` 的頁面用量和透明邊分開）。留下的是優先度最高的那個語系的內容。`template` 是把語系換成 `*` 的路徑，`variants` 列出所有語系，包括內容跟某個語系逐位元組相同、只列一次的骨架。`contents` 列出每一種不同的內容：哪些語系、哪些檔案、它自己的標題和可自動的動作。`apply` 對每個檔案用它自己那份內容的動作。
 
 ## soft-downscale
 
 PNG 才檢查（JPEG、WebP 不解碼）。不是圖集頁的圖整張看；圖集頁逐區塊看。面積達 `softDownscale.minPx`、而且 alpha 不為 0 的部分達 `softDownscale.minDrawn` 的才算。
 
-做法：預乘 alpha 後，每 2×2 平均縮成一半，再用雙線性放大回原尺寸，跟原圖比 PSNR（RGB 與 alpha 一起，隔行隔列取樣）。PSNR 達 `softDownscale.minPsnr` dB 的列出名稱、尺寸、PSNR。每個檔案可省的 GPU 上限（符合的面積 × `runtime.bytesPerPixel` × 3/4）達 `softDownscale.minSaveMb` 才列。一律 `note`。PSNR 高的多半是光暈、柔邊、模糊遠景；要不要縮由美術看過決定。
+做法：預乘 alpha 後，每 2×2 平均縮成一半，再用雙線性放大回原尺寸，跟原圖比 PSNR（RGB 與 alpha 一起，隔行隔列取樣）。只算原圖或縮放後有畫到的像素；兩邊都全透明的像素一定相同，算進去會把分數拉高。PSNR 達 `softDownscale.minPsnr` dB 的列出名稱、尺寸、PSNR。每個檔案可省的 GPU 上限（符合的面積 × `runtime.bytesPerPixel` × 3/4）達 `softDownscale.minSaveMb` 才列。一律 `note`。PSNR 高的多半是光暈、柔邊、模糊遠景；要不要縮由美術看過決定。
 
 `--fast` 不解碼 PNG：不跑這條規則，也不檢查 `atlas-usage` 的透明邊（頁面用量照算）。
 
@@ -179,7 +180,7 @@ PNG 才檢查（JPEG、WebP 不解碼）。不是圖集頁的圖整張看；圖�
 
 ## 執行環境假設
 
-`thresholds.json` 的 `runtime` 是換算用的假設，不是門檻：每像素 bytes、音效解碼取樣率、每個樣本 bytes、alpha 0 的附件是否照畫（`zeroAlphaDrawn`）、換算下載時間用的網速（`downloadMbps`、`downloadLabel`）。預設值是網頁（WebGL、Web Audio）。報告裡用到它們的數字都是「按這個假設」。
+`thresholds.json` 的 `runtime` 是換算用的假設，不是門檻：每像素 bytes、音效解碼取樣率、每個樣本 bytes、alpha 0 的附件是否照畫（`zeroAlphaDrawn`）、Spine clipping 是否打斷合批（`clippingBreaksBatch`）、換算下載時間用的網速（`downloadMbps`、`downloadLabel`）。預設值是網頁（WebGL、Web Audio）。報告裡用到它們的數字都是「按這個假設」。
 
 `totals.gpuMB` 是所有圖片（每個語系都算）的合計；`totals.gpuMBOneLocale` 只算語系資料夾以外的圖，加上圖片記憶體最多的那一個語系。
 

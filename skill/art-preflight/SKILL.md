@@ -1,6 +1,6 @@
 ---
 name: art-preflight
-description: Check game art before handover - Spine JSON exports, atlases, PNG/JPEG/WebP images and audio in a folder - for metadata bloat, oversized or half-empty atlas pages, estimated full-screen fill per Spine animation, and audio decoded size; strip metadata losslessly into a separate folder. Use when the user asks to 健檢, preflight, 交件前檢查, or check an art/Spine/assets folder. Reads files only; for measuring a running game URL use slot-page-perf.
+description: Check game art before handover - Spine JSON exports, atlases, PNG/JPEG/WebP images and audio in a folder - for metadata bloat, oversized or half-empty atlas pages, estimated full-screen fill per Spine animation, and audio decoded size; strip metadata losslessly into a separate folder. Use when the user asks to 健檢, preflight, 交件前檢查, or check an art/Spine/assets folder. Reads files only; it does not measure a running game.
 ---
 
 # art-preflight
@@ -30,6 +30,6 @@ When the user asks which findings to fix, or to fix them:
 ## Say
 
 - Facts and where: file, numbers, how much could be saved. The artist decides what to change.
-- For `fill-layers`, `alpha-hidden`, `setup-pose-hidden`, `batch-breaks` and `static-slots`, say they are estimated from the file and cannot see what game code does at runtime. For real FPS and draw calls, point to slot-page-perf.
+- For `fill-layers`, `alpha-hidden`, `setup-pose-hidden`, `batch-breaks` and `static-slots`, say they are estimated from the file and cannot see what game code does at runtime. Real FPS and draw calls need a measurement of the running game.
 - For `soft-downscale`, say the artist should look before halving; PSNR is a hint, not a verdict.
 - Never paste metadata contents, absolute paths, or the whole report into the conversation.

@@ -238,6 +238,10 @@ put3("spine/fx2.png", png(512, 512));
 var skel2 = JSON.parse(JSON.stringify(skel)); skel2.skeleton.hash = "v";
 put3("lang/ENU/fx.json", JSON.stringify(skel2));
 put3("lang/CHT/fx.json", JSON.stringify(skel2));
+// A third language with different content, and a copy outside the language folders.
+var skel3 = JSON.parse(JSON.stringify(skel2)); skel3.skeleton.hash = "w"; skel3.animations.play.bones.mover.translate[1].time = 2;
+put3("lang/JPN/fx.json", JSON.stringify(skel3));
+put3("zcopy/fx.json", JSON.stringify(skel2));
 // Same image in three language folders, one that differs.
 var bigX = pngRGBA(400, 300, function () { return 255; });
 var padded = bigX;
@@ -267,7 +271,9 @@ var bb = rule3("batch-breaks", "spine/fx.json")[0];
 assert.ok(bb && bb.numbers.draws >= 6 && bb.numbers.pageSwitches + bb.numbers.blendSwitches >= 5, "batch-breaks " + JSON.stringify(bb && bb.numbers));
 var once = rule3("static-slots").filter(function (f) { return /lang\//.test(f.file); });
 assert.strictEqual(once.length, 1, "identical skeletons listed once");
-assert.strictEqual(once[0].numbers.sameAs.length, 1, "copy recorded");
+assert.ok(once[0].template === "lang/*/fx.json" && once[0].variants.join() === "CHT,ENU,JPN" && once[0].contents.length === 2, "languages merged with their identical copies " + JSON.stringify({ v: once[0].variants, c: once[0].contents }));
+var sameContent = once[0].contents.find(function (c) { return c.locales.join() === "CHT,ENU"; });
+assert.ok(sameContent && sameContent.files.indexOf("zcopy/fx.json") >= 0 && once[0].numbers.sameAs.join() === "zcopy/fx.json", "copy outside the languages kept with its content");
 var ld3 = rule3("locale-duplicates", "lang/*/ui")[0];
 assert.ok(!rule3("locale-duplicates").some(function (f) { return f.file === "*"; }), "ui/fx/bg/id are not languages");
 var ld4 = rule3("locale-duplicates", "text/*")[0];
@@ -313,6 +319,18 @@ bad.findings = [{ id: "x1", rule: "alpha-hidden", file: "spine/fx.json", actions
 var resB = apply(root3, bad, ["x1"], fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-apply-")), { thresholds: T3 });
 assert.ok(resB.every(function (r) { return !r.ok; }), "nothing written for a visible slot");
 fs.rmSync(outA, { recursive: true, force: true });
+// Merged languages: every copy is edited with its own content's items.
+var ahL = doc3.findings.find(function (f) { return f.rule === "alpha-hidden" && f.template === "lang/*/fx.json"; });
+var outL = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-apply-"));
+var resL = apply(root3, doc3, [ahL.id], outL, { thresholds: T3 });
+["lang/CHT/fx.json", "lang/ENU/fx.json", "lang/JPN/fx.json", "zcopy/fx.json"].forEach(function (f) {
+  assert.ok(resL.some(function (r) { return r.ok && r.file === f; }), "apply wrote " + f + " " + JSON.stringify(resL.map(function (r) { return [r.file, r.ok, r.reason]; })));
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(outL, "fixed", f), "utf8")).animations.play.slots.fade.attachment[0].name, null, "fade keyed off in " + f);
+});
+fs.rmSync(outL, { recursive: true, force: true });
+// Static layers: only their overlap is saved by merging. sky, far and hill are 300x300 at the
+// origin (hill 5 to the side), so about 2 x 300 x 295 overlaps.
+assert.ok(Math.abs(stbg.numbers.overlapPx - 2 * 300 * 295) / (2 * 300 * 295) < 0.03, "static overlap " + stbg.numbers.overlapPx);
 var root3Keep = root3;
 // --- Engines: a plain folder keeps local/ and build/; a Cocos project skips them only at its root.
 var root4 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-eng-"));
@@ -339,6 +357,47 @@ var d6 = check(path.join(root4, "game", "assets", "local"), {});
 assert.ok(d6.input.kind === "cocos-2x" && d6.design && d6.design.w === 1280, "subfolder finds its project");
 fs.rmSync(root4, { recursive: true, force: true });
 fs.rmSync(root3Keep, { recursive: true, force: true });
+// --- Whitespace stripped in the atlas, clipping, half-scale PSNR, a page shared by two atlases.
+(function () {
+  var { analyze } = require("../lib/spine");
+  // A 100x100 attachment whose atlas region keeps only its middle 50x50: only that quad is drawn.
+  var j = { skeleton: { spine: "3.8.99" }, bones: [{ name: "root" }, { name: "b", parent: "root", scaleX: 4, scaleY: 4 }],
+    slots: [{ name: "a", bone: "b", attachment: "a" }, { name: "c", bone: "root", attachment: "clip" }, { name: "d", bone: "root", attachment: "a" }],
+    skins: { default: { a: { a: { width: 100, height: 100 } }, c: { clip: { type: "clipping", end: "d", vertexCount: 3, vertices: [0, 0, 10, 0, 0, 10] } }, d: { a: { width: 100, height: 100 } } } } };
+  var region = { name: "a", w: 50, h: 50, ow: 100, oh: 100, ox: 25, oy: 25 };
+  var o = { sampleSec: 0.1, alphaVisible: 0.01, alphaHide: 0.05, designArea: 1e6, regionOf: function (n) { return n === "a" ? region : null; }, pageOf: function () { return "p.png"; } };
+  var r = analyze(j, o);
+  var pa = r.setup.vis.find(function (x) { return x.slot === "a"; });
+  assert.ok(Math.abs(pa.raw - 2500 * 16) < 1e-6 && pa.tex === 2500, "trimmed quad area " + JSON.stringify(pa));
+  assert.strictEqual(r.setup.batch.draws, 1, "clipping keeps the batch by default");
+  assert.strictEqual(analyze(j, Object.assign({}, o, { clipBreaks: true })).setup.batch.draws, 2, "clipBreaks splits it");
+  var { parseAtlas } = require("../lib/atlas");
+  var at = parseAtlas(["", "p.png", "size: 64,64", "format: RGBA8888", "filter: Linear,Linear", "repeat: none", "a", "  rotate: false", "  xy: 0, 0", "  size: 50, 50", "  orig: 100, 100", "  offset: 25, 25", "  index: -1", ""].join("\n"));
+  assert.ok(at[0].regions[0].ow === 100 && at[0].regions[0].ox === 25, "atlas orig/offset read");
+  var at4 = parseAtlas(["p.png", "size:64,64", "a", "bounds:0,0,50,50", "offsets:25,25,100,100", ""].join("\n"));
+  assert.ok(at4[0].regions[0].oh === 100 && at4[0].regions[0].oy === 25, "4.x offsets read " + JSON.stringify(at4));
+  // Noise in a small corner of a transparent image: transparent pixels do not lift the score.
+  var { halfScalePsnr } = require("../lib/png");
+  var seed = 7, W = 64, rgba = new Uint8Array(W * W * 4);
+  for (var y = 0; y < 8; y += 1) for (var x = 0; x < 8; x += 1) { var k = (y * W + x) * 4; for (var c = 0; c < 3; c += 1) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; rgba[k + c] = seed & 255; } rgba[k + 3] = 255; }
+  var ps = halfScalePsnr({ w: W, h: W, rgba: rgba }, 0, 0, W, W);
+  assert.ok(ps < 20, "psnr counts drawn pixels only " + ps);
+})();
+(function () {
+  // Two atlases list the same 2048 page with different regions: the page's use is their union.
+  var root6 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-shared-"));
+  var put6 = function (rel, buf) { var f = path.join(root6, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, buf); };
+  var region6 = function (n, x) { return [n, "  rotate: false", "  xy: " + x + ", 0", "  size: 600, 600", "  orig: 600, 600", "  offset: 0, 0", "  index: -1", ""].join("\n"); };
+  var head6 = ["", "page.png", "size: 2048,2048", "format: RGBA8888", "filter: Linear,Linear", "repeat: none", ""].join("\n");
+  put6("s/a.atlas", head6 + region6("one", 0)); put6("s/b.atlas", head6 + region6("two", 700));
+  // A stale atlas that packed the same file name differently: its overlapping region is not counted again.
+  put6("s/c.atlas", head6 + region6("stale", 100));
+  put6("s/page.png", png(2048, 2048));
+  var d6 = check(root6, { fast: true });
+  var au6 = d6.findings.find(function (f) { return f.rule === "atlas-usage" && f.file === "s/page.png"; });
+  assert.ok(au6 && Math.abs(au6.numbers.used - 720000 / (2048 * 2048)) < 0.01 && au6.numbers.regions === 2, "shared page counts both atlases " + JSON.stringify(au6 && au6.numbers));
+  fs.rmSync(root6, { recursive: true, force: true });
+})();
 console.log("smoke ok");
 
 // --- Sprite sheets other than Spine's atlas.

@@ -9,7 +9,7 @@ Before checking, read `skill/art-preflight/SKILL.md`, then `protocol/rules.md` a
 - Never modify files in the input folder. `fix` writes to `out/<run>/fixed/` with the same relative paths; copying them back is the user's call.
 - Fixes are lossless only (metadata blocks that do not change a pixel). Anything that changes content (resize, repack, mono audio, re-encode) is listed, never applied.
 - A finding must match a rule in `protocol/rules.md` and come from `cli.js`. Do not hand-write findings, numbers or the report.
-- Estimates (`fill-layers`, batch breaks) say they are estimates. They cannot see alpha, position or visibility that game code sets at runtime. For measured numbers, point to slot-page-perf.
+- Estimates (`fill-layers`, batch breaks) say they are estimates. They cannot see alpha, position or visibility that game code sets at runtime. Measured numbers need the running game; say so instead of guessing them.
 - No score. These are file facts and estimates, not player experience.
 - Paths in output are relative to the input root. Never write absolute paths, user names or machine names into `out/` or the report.
 - Never read out what a metadata block holds (document IDs, file paths, comments). Only its kind, key and size.
