@@ -185,7 +185,7 @@ PNG 才檢查（JPEG、WebP 不解碼）。不是圖集頁的圖整張看；圖�
 
 ## apply：自動改
 
-`node cli.js apply <資料夾> --ids <id,...>`（`--findings` 用已跑過的 findings.json）。只做人在報告「可以自動修正的項目」勾選的編號；沒有「全部套用」的選項。只做 `actions` 裡 `auto` 為 true 的改法，結果寫到 `out/<時間>-<名稱>/fixed/`，路徑相同，原始資料夾不動；`applied.json` 記下每個檔案改了哪些地方、略過哪些、為什麼。
+`node cli.js apply <資料夾> --ids <id,...>`（`--findings` 用已跑過的 findings.json）。只做人從報告「可以自動修正的項目」挑出的編號；沒有「全部套用」的選項。只做 `actions` 裡 `auto` 為 true 的改法，結果寫到 `out/<時間>-<名稱>/fixed/`，路徑相同，原始資料夾不動；`applied.json` 記下每個檔案改了哪些地方、略過哪些、為什麼。
 
 - 圖片（`strip-metadata`、`recompress-png`）：同 `fix`，像素逐位元組比對。
 - Spine（`spine-attachment-off-while-hidden`、`spine-setup-attachment-off`）：改之前和改之後，每段動畫每 `fillLayers.sampleSec`、以及每個關鍵影格的時間點，比對「alpha 達 `fillLayers.alphaVisible` 的 slot 和附件」是否完全相同；初始姿勢只允許少掉要關的那幾個 slot。有任何不同就不寫出；「看不見卻還在畫」的量（層·秒）沒有變少也不寫出。動畫之間的交叉淡化（mix）、多軌播放沒有模擬，所以換回附件、補 key、初始姿勢這三種改動列為「必看」。

@@ -17,7 +17,7 @@ Read [AGENTS.md](../../AGENTS.md), [rules](../../protocol/rules.md) and [thresho
 
 ## Decide and apply (one-click optimization)
 
-Nothing is changed unless the user picks it. The report's "可以自動修正的項目" section lists the candidates, unticked, and builds the command from what the user ticks. Never run apply on your own initiative or on every candidate.
+Nothing is changed unless the user picks it. The report's "可以自動修正的項目" section lists the candidates with their ids; the user names the ids to fix. Never run apply on your own initiative or on every candidate.
 
 When the user asks which findings to fix, or to fix them:
 
