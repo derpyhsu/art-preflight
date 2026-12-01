@@ -2,7 +2,8 @@
 // art-preflight CLI.
 //   node cli.js check <folder> [--design WxH] [--out <dir>] [--fast]
 //   node cli.js fix   <folder> [--out <dir>]
-//   node cli.js apply <folder> --ids <id,id,...>|--all-auto [--findings <findings.json>] [--out <dir>]
+//   node cli.js apply <folder> --ids <id,id,...> [--findings <findings.json>] [--out <dir>]
+//     Only the findings a person picked; there is no "apply everything" switch.
 // Writes out/<utc>-<slug>/findings.json and report.html; fix also writes fixed/. Never writes into
 // the input folder.
 "use strict";
@@ -19,14 +20,14 @@ function main(argv) {
   for (var i = 1; i < argv.length; i += 1) {
     if (argv[i].slice(0, 2) === "--") {
       var name = argv[i].slice(2);
-      if (name === "fast" || name === "all-auto") { args[name] = true; continue; }
+      if (name === "fast") { args[name] = true; continue; }
       args[name] = argv[i + 1]; i += 1;
     }
     else args._.push(argv[i]);
   }
   var input = args._[0];
   if ((cmd !== "check" && cmd !== "fix" && cmd !== "apply") || !input) {
-    console.log("usage: node cli.js check|fix <folder> [--design WxH] [--out <dir>] [--fast]\n       node cli.js apply <folder> --ids <id,...>|--all-auto [--findings <findings.json>] [--out <dir>]");
+    console.log("usage: node cli.js check|fix <folder> [--design WxH] [--out <dir>] [--fast]\n       node cli.js apply <folder> --ids <id,...> [--findings <findings.json>] [--out <dir>]");
     return 2;
   }
   var root = path.resolve(input);
@@ -38,7 +39,7 @@ function main(argv) {
     if (!m) { console.error("--design 要寫成 寬x高，例如 1280x720"); return 2; }
     design = { w: Number(m[1]), h: Number(m[2]), source: "--design 參數" };
   }
-  if (cmd === "apply" && !args.ids && !args["all-auto"]) { console.error("apply 要給 --ids 或 --all-auto"); return 2; }
+  if (cmd === "apply" && !args.ids) { console.error("apply 要給 --ids：在報告的「可以自動修正的項目」勾選後複製指令"); return 2; }
   var doc = args.findings ? JSON.parse(fs.readFileSync(path.resolve(args.findings), "utf8")) : check(root, { design: design, fast: !!args.fast });
   if (args.fast) doc.summary.push("--fast：沒有解碼 PNG，soft-downscale 和圖集透明邊沒有執行。");
 
@@ -63,8 +64,7 @@ function main(argv) {
   }
 
   if (cmd === "apply") {
-    var ids = args["all-auto"] ? doc.findings.filter(function (f) { return (f.actions || []).some(function (a) { return a.auto; }); }).map(function (f) { return f.id; })
-      : String(args.ids).split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+    var ids = String(args.ids).split(",").map(function (x) { return x.trim(); }).filter(Boolean);
     var res = apply(root, doc, ids, outDir);
     var T0 = JSON.parse(fs.readFileSync(path.join(__dirname, "protocol", "thresholds.json"), "utf8"));
     fs.writeFileSync(path.join(outDir, "applied.json"), JSON.stringify({ tool: "art-preflight", version: require("./package.json").version, findingsVersion: doc.version, input: doc.input.name,
