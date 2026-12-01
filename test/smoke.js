@@ -12,7 +12,7 @@ var { fix } = require("../lib/fix");
 var { strip, pixelData } = require("../lib/strip");
 var { imageMeta } = require("../lib/imagemeta");
 var { parseAtlas } = require("../lib/atlas");
-var { audioInfo } = require("../lib/audio");
+var { audioInfo, stereoSame } = require("../lib/audio");
 var { main } = require("../cli");
 
 var root = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-in-"));
@@ -58,6 +58,9 @@ put("data/config.json", JSON.stringify({ a: 1 }));
 // WAV stereo 1 s at 44.1 kHz 16-bit
 var wavBuf = (function () { var data = 44100 * 2 * 2; var b = Buffer.alloc(44 + data); b.write("RIFF", 0); b.writeUInt32LE(36 + data, 4); b.write("WAVE", 8); b.write("fmt ", 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22); b.writeUInt32LE(44100, 24); b.writeUInt32LE(44100 * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(data, 40); return b; })();
 put("sfx/click.wav", wavBuf);
+// Same header, a tone on the left only: the channels differ.
+var panBuf = Buffer.from(wavBuf); for (var pi = 44; pi + 4 <= panBuf.length; pi += 4) panBuf.writeInt16LE(Math.round(8000 * Math.sin(pi / 40)), pi);
+put("sfx/pan.wav", panBuf);
 // MP3: MPEG-1 Layer III 128 kbps 44.1 kHz, mono, 2000 frames (~52 s), behind an ID3v2 tag.
 var frame = Buffer.alloc(417); frame[0] = 0xff; frame[1] = 0xfb; frame[2] = 0x90; frame[3] = 0xc0;
 var id3 = Buffer.concat([Buffer.from("ID3\x03\x00\x00\x00\x00\x00\x0a", "latin1"), Buffer.alloc(10, 0xff)]);
@@ -74,6 +77,8 @@ assert.strictEqual(parseAtlas(fs.readFileSync(path.join(root, "spine/sym.atlas")
 var a4 = parseAtlas(fs.readFileSync(path.join(root, "spine4/fx.atlas"), "utf8"));
 assert.deepStrictEqual([a4[0].w, a4[0].regions[0].w], [1024, 1000], "4.x atlas");
 var w = audioInfo(wavBuf, ".wav"); assert.ok(Math.abs(w.sec - 1) < 1e-6 && w.channels === 2, "wav");
+assert.strictEqual(stereoSame(wavBuf, ".wav"), true, "wav with equal channels");
+assert.strictEqual(stereoSame(panBuf, ".wav"), false, "wav with a tone on one side");
 var m = audioInfo(fs.readFileSync(path.join(root, "bgm/main.mp3")), ".mp3"); assert.ok(m.frames === 2000 && m.channels === 1 && Math.abs(m.sec - 2000 * 1152 / 44100) < 0.01, "mp3 " + JSON.stringify(m));
 var o = audioInfo(fs.readFileSync(path.join(root, "sfx/coin.ogg")), ".ogg"); assert.ok(o.sec === 2 && o.channels === 2, "ogg");
 var wb = imageMeta(fs.readFileSync(path.join(root, "fx/glow.webp"))); assert.deepStrictEqual([wb.w, wb.h], [100, 50], "webp size");
@@ -90,7 +95,8 @@ var au = by("atlas-usage", "spine/sym.png");
 assert.ok(au && au.numbers.used < 0.1 && au.numbers.atlas === "spine/sym.atlas", "half-empty page");
 assert.ok(!by("atlas-usage", "spine4/fx.png"), "full 4.x page not listed");
 var sfx = doc.findings.find(function (f) { return f.rule === "audio-size" && f.numbers.files; });
-assert.ok(sfx && sfx.where.files.indexOf("sfx/click.wav") >= 0 && sfx.where.files.indexOf("sfx/coin.ogg") >= 0, "short stereo sounds in one row");
+assert.ok(sfx && sfx.numbers.sameChannels && sfx.where.files.indexOf("sfx/click.wav") >= 0, "stereo files with equal channels in one row");
+assert.ok(sfx.where.files.indexOf("sfx/pan.wav") < 0 && sfx.where.files.indexOf("sfx/coin.ogg") < 0, "different channels, or a format that cannot be compared, not listed");
 assert.ok(by("audio-size", "bgm/main.mp3"), "long mp3");
 assert.ok(doc.unreadable.some(function (u) { return /voice\.m4a/.test(u); }), "m4a unreadable");
 assert.deepStrictEqual(doc.spine, { "3.8.99": 1 }, "spine versions");

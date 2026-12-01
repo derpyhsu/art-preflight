@@ -126,7 +126,7 @@
           },
           "numbers": {
             "type": "object",
-            "description": "The numbers the rule used, e.g. { removableKb, bytes } or { w, h, gpuMb } or { peakLayers, anim, t, topSlots }. A skeleton with byte-identical copies lists their paths in numbers.sameAs."
+            "description": "The numbers the rule used, e.g. { removableKb, bytes } or { w, h, gpuMb } or { peakLayers, anim, t, topSlots }. A skeleton with byte-identical copies lists their paths in numbers.sameAs; a Spine JSON finding carries the exporting editor version in numbers.spineVersion."
           },
           "id": {
             "type": "string",
