@@ -6,12 +6,12 @@
 
 每條 finding 的 `level` 是 `note`（列出）或 `high`（明顯超出），各規則自己判斷。報告用的是 `priority`（P0–P3），由 `level` 和 `outcome.kind` 決定：
 
-- **P0**：圖片單邊超過 `textureSize.maxSide`（部分手機顯示不出來）；`fill-layers` 是 `high` 而且超過 `fillLayers.list` 層的時間達 `priority.p0MinSec`；`alpha-hidden` 同一時刻藏起來的達 `fillLayers.list` 層（`runtime.zeroAlphaDrawn` 為 false 時一律 P3）。
-- **P1**：其他 `high`：記憶體、下載量大；`batch-breaks` 的 `high`（繪製次數是 CPU 成本，最高 P1）；`alpha-hidden` 達 1 層。
+- **P0**：圖片單邊超過 `textureSize.maxSide`（部分手機顯示不出來）；`fill-layers` 同一時刻看得到的、或 `alpha-hidden` 同一時刻看不到卻還在畫的（只算列出的那幾處），達 `fillLayers.high` 層的時間有 `priority.p0MinSec` 以上。兩條用同一套門檻。`runtime.zeroAlphaDrawn` 為 false 時 `alpha-hidden` 一律 P3。初始姿勢（沒有動畫）的疊層沒有時間長短，達 `fillLayers.high` 就算。
+- **P1**：其他 `high`：記憶體、下載量大；`batch-breaks` 的 `high`（draw call 是 CPU 成本，最高 P1）；`fill-layers`、`alpha-hidden` 達 `fillLayers.list` 層的時間有 `priority.p0MinSec` 以上。
 - **P2**：沒到上面的 `fill-layers`、`alpha-hidden`、`batch-breaks`；`setup-pose-hidden`（要看程式怎麼顯示骨架，最高 P2）；記憶體達 `priority.p2MemoryMb` MB，或下載量達 `priority.p2DownloadMb` MB。
 - **P3**：其他，以及 `static-slots`。
 
-同一個素材（骨架的 `.json` 與它的圖集、頁面，或同一個檔案）的 finding 互相寫在 `related`。各條各自獨立，數字不能相加：例如同一個骨架的疊層和透明度藏圖，算的是不同時刻、不同透明度範圍（疊層只算 alpha 達 `fillLayers.alphaVisible` 的，自動修正只改低於它的），改掉一條不會讓另一條的數字變少。報告的總覽以素材為單位計數，每個素材算它最高的那一級。
+同一個素材（骨架的 `.json` 與它的圖集、頁面，或同一個檔案）的 finding 互相寫在 `related`。疊層只算看得到的（alpha 達 `fillLayers.alphaVisible`），透明度藏圖算看不到卻還在畫的：同一時刻實際在畫的是兩者相加（`fill-layers` 的 `numbers.hiddenAtPeak` 是疊層峰值那一刻看不到的層數），改掉藏圖不會讓疊層的數字變少。同一張圖的記憶體可省量（圖集浪費、縮半、尺寸過大）會重疊，不能相加。圖集頁上的 finding 都連到那一頁所屬的圖集（列出最多區塊的那個）。報告的總覽以素材為單位計數，每個素材算它最高的那一級。
 
 `actions[].unattended` 只有無損的動作是 true；其他可自動的動作（`auto`）都要人看過畫面，agent 不能沒問就套用。
 
@@ -129,7 +129,7 @@ PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.tri
 
 ## alpha-hidden（估算）
 
-同樣的取樣（每 `fillLayers.sampleSec`）。附件還掛著，但 alpha 低於 `alphaHidden.maxAlpha` 的片段：連續時間達 `alphaHidden.minSec`、而且面積達 `alphaHidden.minPx` 才算。每個 slot、每段動畫各記一筆：起訖秒數、秒數、最低 alpha、圖、面積。每個骨架合成一條 finding。`level` 看同一段動畫、同一時間點被藏起來的合計面積（不跨動畫、不跨時間相加），達 1 個畫面時標成 `high`。
+同樣的取樣（每 `fillLayers.sampleSec`）。附件還掛著，但 alpha 低於 `alphaHidden.maxAlpha` 的片段：連續時間達 `alphaHidden.minSec`、而且面積達 `alphaHidden.minPx` 才算。每個 slot、每段動畫各記一筆：起訖秒數、秒數、最低 alpha、圖、面積。每個骨架合成一條 finding。峰值（`numbers.peakLayers`）是同一段動畫、同一時間點，只算列出的那幾處的合計面積（不跨動畫、不跨時間相加；其他 slot 短暫淡出不算），達 1 個畫面時 `level` 標成 `high`。`autoPeakLayers` 是其中自動修正改得到的部分（落在 alpha 低於 `fillLayers.alphaVisible`、不是曲線淡出的區間），`manualCount` 是要手改的處數；`overListSec`、`overHighSec` 是合計達 `fillLayers.list`、`fillLayers.high` 層的秒數，用來定 P 級。
 
 alpha 接近 0 時看不到，但按 `runtime.zeroAlphaDrawn` 的假設，引擎照樣整片畫。程式在執行時改的透明度看不到。
 
@@ -149,7 +149,7 @@ finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fi
 
 ## locale-duplicates
 
-路徑裡的語系資料夾：上一層資料夾名稱含 `lang`、`locale`、`i18n`、`l10n`、`translat` 時，形狀像語系代碼的名稱（2–3 個英文字母，或 `zh-TW`、`pt_BR` 這種寫法）都算；否則名稱必須是已知的語系代碼（ISO 639-1、常見的 ISO 639-2、Windows 三字母代碼，`bg` 除外，因為通常是背景），而且同一層至少還有一個已知語系代碼的資料夾。`ui`、`fx` 這類資料夾不算。把這段換成 `*`當作同一張圖的不同語系版本。同一個 `*` 路徑在 2 個以上的語系裡逐位元組相同，就是重複。每個 `*` 資料夾合成一條 finding：哪些圖、幾份、哪些語系相同、哪些語系內容不同、多出多少檔案大小。影響只算建置包、熱更新、CDN 的容量（`outcome.kind` 是 `storage`）；玩家只下載自己的語系，下載量和記憶體都不變。改法是「沒有該語系的版本就讀預設語系」，要 RD 改載入路徑。多出的檔案大小達 `localeDuplicates.minMb` 才列。一律 `note`。
+路徑裡的語系資料夾：上一層資料夾名稱含 `lang`、`locale`、`i18n`、`l10n`、`translat` 時，形狀像語系代碼的名稱（2–3 個英文字母，或 `zh-TW`、`pt_BR` 這種寫法）都算；否則名稱必須是已知的語系代碼（ISO 639-1、常見的 ISO 639-2、Windows 三字母代碼，`bg` 除外，因為通常是背景），而且同一層至少還有一個已知語系代碼的資料夾。`ui`、`fx` 這類資料夾不算。把這段換成 `*`當作同一張圖的不同語系版本。同一個 `*` 路徑在 2 個以上的語系裡逐位元組相同，就是重複。每個 `*` 資料夾合成一條 finding：哪些圖、幾份、多出多少檔案大小；每張圖各自列出哪些語系相同、哪些語系是不同的版本（`numbers.files[].locales`、`distinct`），因為一個語系可能某張圖跟別人相同、另一張有自己的版本。影響只算建置包、熱更新、CDN 的容量（`outcome.kind` 是 `storage`）；玩家只下載自己的語系，下載量和記憶體都不變。改法是「沒有該語系的版本就讀預設語系」，要 RD 改載入路徑。多出的檔案大小達 `localeDuplicates.minMb` 才列。一律 `note`。
 
 ## 只差語系的 finding
 

@@ -279,6 +279,7 @@ assert.ok(!rule3("locale-duplicates").some(function (f) { return f.file === "*";
 var ld4 = rule3("locale-duplicates", "text/*")[0];
 assert.ok(ld4 && ld4.numbers.locales.join() === "en,ja", "known codes without a lang parent");
 assert.ok(ld3 &&ld3.numbers.locales.join() === "CHT,ENU,ESP", "locale-duplicates " + JSON.stringify(ld3 && ld3.numbers));
+assert.ok(ld3.numbers.files[0].locales.join() === "CHT,ENU,ESP" && ld3.numbers.files[0].distinct.join() === "THB", "same and different languages listed per image " + JSON.stringify(ld3.numbers.files));
 assert.ok(rule3("soft-downscale", "fx/glow.png").length === 1, "smooth image can halve");
 assert.ok(rule3("soft-downscale", "fx/noise.png").length === 0, "noise cannot");
 var fast3 = check(root3, { design: { w: 600, h: 600, source: "test" }, thresholds: T3, fast: true });
@@ -409,6 +410,33 @@ fs.rmSync(root3Keep, { recursive: true, force: true });
   var au6 = d6.findings.find(function (f) { return f.rule === "atlas-usage" && f.file === "s/page.png"; });
   assert.ok(au6 && Math.abs(au6.numbers.used - 720000 / (2048 * 2048)) < 0.01 && au6.numbers.regions === 2, "shared page counts both atlases " + JSON.stringify(au6 && au6.numbers));
   fs.rmSync(root6, { recursive: true, force: true });
+})();
+(function () {
+  // "big" sits at alpha 0 for the whole animation; "blip" drops to 0 for one sample only (under
+  // alphaHidden.minSec), so it is not listed and must not lift the peak; v1 and blip are visible.
+  var root7 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-peak-"));
+  var sq = function () { return { width: 100, height: 100 }; };
+  fs.mkdirSync(path.join(root7, "s"), { recursive: true });
+  fs.writeFileSync(path.join(root7, "s", "p.json"), JSON.stringify({
+    skeleton: { spine: "3.8.99" }, bones: [{ name: "root" }],
+    slots: [{ name: "v1", bone: "root", attachment: "a" }, { name: "big", bone: "root", attachment: "a", color: "ffffff00" }, { name: "blip", bone: "root", attachment: "a" }],
+    skins: { default: { v1: { a: sq() }, big: { a: sq() }, blip: { a: sq() } } },
+    animations: { a: { slots: {
+      big: { color: [{ time: 0, color: "ffffff00" }, { time: 1, color: "ffffff00" }] },
+      blip: { color: [{ time: 0, color: "ffffffff", curve: "stepped" }, { time: 0.5, color: "ffffff00", curve: "stepped" }, { time: 0.55, color: "ffffffff" }, { time: 1, color: "ffffffff" }] }
+    } } }
+  }));
+  var T7 = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "protocol", "thresholds.json"), "utf8"));
+  T7.alphaHidden.minPx = 0;
+  var d7 = check(root7, { design: { w: 100, h: 100, source: "test" }, thresholds: T7 });
+  var ah7 = d7.findings.find(function (f) { return f.rule === "alpha-hidden"; });
+  var fl7 = d7.findings.find(function (f) { return f.rule === "fill-layers"; });
+  assert.ok(ah7 && ah7.numbers.peakLayers === 1 && ah7.numbers.slots.length === 1, "peak counts only listed slots " + JSON.stringify(ah7 && ah7.numbers));
+  assert.ok(ah7.numbers.autoPeakLayers === 1 && ah7.numbers.manualCount === 0, "auto part of the peak");
+  assert.ok(fl7 && fl7.numbers.peakLayers === 2 && fl7.numbers.hiddenAtPeak === 1, "fill says what is hidden at its peak " + JSON.stringify(fl7 && fl7.numbers));
+  assert.strictEqual(fl7.priority, "P1", "2 visible layers for the whole animation: P1");
+  assert.strictEqual(ah7.priority, "P2", "1 hidden layer: under the same marks, P2");
+  fs.rmSync(root7, { recursive: true, force: true });
 })();
 console.log("smoke ok");
 
