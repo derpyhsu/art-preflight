@@ -2,6 +2,7 @@
 // art-preflight CLI.
 //   node cli.js check <folder> [--design WxH] [--out <dir>] [--fast]
 //   node cli.js fix   <folder> [--out <dir>]
+//   node cli.js apply <folder> --ids <id,id,...>|--all-auto [--findings <findings.json>] [--out <dir>]
 // Writes out/<utc>-<slug>/findings.json and report.html; fix also writes fixed/. Never writes into
 // the input folder.
 "use strict";
@@ -10,6 +11,7 @@ var path = require("path");
 var { check } = require("./lib/check");
 var { fix } = require("./lib/fix");
 var { html } = require("./lib/report");
+var { apply } = require("./lib/apply");
 
 function main(argv) {
   var cmd = argv[0];
@@ -17,14 +19,14 @@ function main(argv) {
   for (var i = 1; i < argv.length; i += 1) {
     if (argv[i].slice(0, 2) === "--") {
       var name = argv[i].slice(2);
-      if (name === "fast") { args.fast = true; continue; }
+      if (name === "fast" || name === "all-auto") { args[name] = true; continue; }
       args[name] = argv[i + 1]; i += 1;
     }
     else args._.push(argv[i]);
   }
   var input = args._[0];
-  if ((cmd !== "check" && cmd !== "fix") || !input) {
-    console.log("usage: node cli.js check|fix <folder> [--design WxH] [--out <dir>] [--fast]");
+  if ((cmd !== "check" && cmd !== "fix" && cmd !== "apply") || !input) {
+    console.log("usage: node cli.js check|fix <folder> [--design WxH] [--out <dir>] [--fast]\n       node cli.js apply <folder> --ids <id,...>|--all-auto [--findings <findings.json>] [--out <dir>]");
     return 2;
   }
   var root = path.resolve(input);
@@ -36,7 +38,8 @@ function main(argv) {
     if (!m) { console.error("--design 要寫成 寬x高，例如 1280x720"); return 2; }
     design = { w: Number(m[1]), h: Number(m[2]), source: "--design 參數" };
   }
-  var doc = check(root, { design: design, fast: !!args.fast });
+  if (cmd === "apply" && !args.ids && !args["all-auto"]) { console.error("apply 要給 --ids 或 --all-auto"); return 2; }
+  var doc = args.findings ? JSON.parse(fs.readFileSync(path.resolve(args.findings), "utf8")) : check(root, { design: design, fast: !!args.fast });
   if (args.fast) doc.summary.push("--fast：沒有解碼 PNG，soft-downscale 和圖集透明邊沒有執行。");
 
   var stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
@@ -56,7 +59,26 @@ function main(argv) {
     var saved = ok.reduce(function (s, x) { return s + x.before - x.after; }, 0);
     var nMeta = ok.filter(function (x) { return x.steps.indexOf("metadata") >= 0; }).length;
     var nPng = ok.filter(function (x) { return x.steps.some(function (s) { return /^recompress/.test(s); }); }).length;
-    doc.summary.push("fix：寫出 " + ok.length + " 個檔案到 fixed/（拿掉中繼資料 " + nMeta + " 個、PNG 重新壓縮 " + nPng + " 個），共少了 " + (saved >= 1048576 ? Math.round(saved / 104857.6) / 10 + " MB" : Math.round(saved / 1024) + " KB") + "，解碼後像素逐位元組相同" + (ok.length < doc.fixed.length ? "；" + (doc.fixed.length - ok.length) + " 個比對不同，沒有寫出" : "") + "。");
+    doc.summary.push("fix：寫出 " + ok.length + " 個檔案到 fixed/（拿掉中繼資料 " + nMeta + " 個、PNG 重新壓縮 " + nPng + " 個），共少了 " + (saved >= 1048576 ? Math.round(saved / 104857.6) / 10 + " MB" : Math.round(saved / 1024) + " KB") + "（" + doc.runtime.downloadLabel + " 約快 " + Math.round(saved * 8 / (doc.runtime.downloadMbps * 1e6) * 10) / 10 + " 秒），解碼後像素逐位元組相同" + (ok.length < doc.fixed.length ? "；" + (doc.fixed.length - ok.length) + " 個比對不同，沒有寫出" : "") + "。");
+  }
+
+  if (cmd === "apply") {
+    var ids = args["all-auto"] ? doc.findings.filter(function (f) { return (f.actions || []).some(function (a) { return a.auto; }); }).map(function (f) { return f.id; })
+      : String(args.ids).split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+    var res = apply(root, doc, ids, outDir);
+    fs.writeFileSync(path.join(outDir, "applied.json"), JSON.stringify({ tool: "art-preflight", version: doc.version, input: doc.input.name, results: res }, null, 2));
+    res.forEach(function (r) {
+      console.log((r.ok ? "✓ " : "✗ ") + (r.file || r.id) + (r.ok ? "：" + (r.changes || []).length + " 處" : "：" + r.reason));
+      (r.skipped || []).forEach(function (x) { console.log("   略過 " + x); });
+    });
+    var hw = res.filter(function (r) { return r.ok && r.hiddenDrawn; });
+    if (hw.length) {
+      var hb = hw.reduce(function (s, r) { return s + r.hiddenDrawn.before; }, 0), ha = hw.reduce(function (s, r) { return s + r.hiddenDrawn.after; }, 0);
+      console.log("- 看不見卻還在畫的量：" + Math.round(hb * 10) / 10 + " → " + Math.round(ha * 10) / 10 + " " + hw[0].hiddenDrawn.unit + "（" + hw.length + " 個骨架；每段動畫逐格比對過，看得到的畫面不變）");
+    }
+    console.log("applied:  " + path.join(outDir, "applied.json"));
+    console.log("fixed:    " + path.join(outDir, "fixed"));
+    return res.some(function (r) { return r.ok; }) ? 0 : 1;
   }
 
   fs.writeFileSync(path.join(outDir, "findings.json"), JSON.stringify(doc, null, 2));

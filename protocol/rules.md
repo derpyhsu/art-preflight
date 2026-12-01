@@ -1,10 +1,22 @@
 # 檢查規則
 
-數字門檻全部讀 `protocol/thresholds.json`。每條 finding 都要帶：規則 id、檔案（相對於輸入資料夾的路徑），以及判斷時用到的數字。規則沒有觸發，就不寫進 `findings`。
+數字門檻全部讀 `protocol/thresholds.json`。每條 finding 都要帶：規則 id、檔案（相對於輸入資料夾的路徑），以及判斷時用到的數字。規則沒有觸發，就不寫進 `findings`；跑過的規則列在 `checked`，報告裡顯示「已檢查，0 條」。
 
 判斷由 `cli.js` 呼叫各規則的程式完成。不要手寫 findings。要改規則，同時改這份文件和程式。
 
 每條 finding 的 `level` 是 `note`（列出）或 `high`（明顯超出）。這只是排序用，不是分數。
+
+每條 finding 另外帶這些欄位（`protocol/schema.json`），給人看也給 agent 讀：
+
+- `id`：穩定編號，`apply` 用它挑要做的項目。
+- `where`：檔案、骨架、圖集（共用頁面時列出所有圖集）、動畫、時間、slot、區塊、語系。
+- `outcome`：改了之後會怎樣，先寫結果再寫原因。`kind` 是 `fill`（每幀少畫多少）、`draws`（繪製次數）、`glitch`（畫面瑕疵）、`memory`（記憶體 MB）、`download`（下載量，附按 `runtime.downloadMbps` 換算的秒數）。
+- `certainty`：`exact`（從檔案數出來的）、`estimate`（算出來的）、`upper`（最多能省的量）。`overlaps` 列出可省量會重疊的規則，不能相加。
+- `risks`：通用的風險代碼（例如 `code-may-control`、`changes-mix`、`moves-path`）。文字在 `lib/catalog.js`；引擎 adapter 可以用 `riskNotes` 補上該引擎的說法。
+- `actions`：可用的改法，`auto` 表示 `apply` 能自動做，`safety` 是 `lossless`、`art-review`（要看過畫面）或 `rd-confirm`（要先問 RD）。
+- `owner`：通常由誰改（美術、RD、音效）。
+
+報告的「為什麼」「玩家會看到」「美術怎麼改」「RD 怎麼做」都從 `lib/catalog.js` 依規則與風險代碼產生，不寫在各規則的程式裡。
 
 標成**估算**的規則只看檔案內容。程式在執行時設定的透明度、位置、縮放、顯示狀態都看不到。報告裡這類 finding 會寫明是估算，並指向 slot-page-perf 取得實測數字。
 
@@ -18,7 +30,7 @@
 
 只記區塊種類、關鍵字和大小，不讀出內容。以下區塊會保留，不算可拿掉：色彩描述檔（PNG `iCCP`、JPEG APP2、WebP `ICCP`）、JFIF（APP0）、Adobe 色彩轉換（APP14，拿掉會讓某些 JPEG 顏色變掉），以及 JPEG 的 Exif（可能帶有方向資訊）。
 
-可拿掉的合計達 `imageMetadata.minKb` 時列出：檔名、尺寸、檔案大小、可拿掉的大小，以及最大的一個區塊種類。可拿掉的比例達檔案的 `imageMetadata.highShare` 時，標成 `high`。
+可拿掉的合計達 `imageMetadata.minKb` 時列出：檔名、尺寸、檔案大小、可拿掉的大小，以及最大的一個區塊種類。可拿掉的比例達檔案的 `imageMetadata.highShare`、而且可拿掉的量達 `imageMetadata.highMinKb` 時，標成 `high`。
 
 `fix` 只刪掉這些區塊，像素資料的位元組原封不動（PNG 的 IDAT、JPEG 的掃描資料、WebP 的 VP8/VP8L）。WebP 另外更新 RIFF 長度和 VP8X 的 EXIF／XMP 旗標。寫出後重新讀一次，比對像素資料的位元組是否相同；不同就不輸出這個檔案，並在 `fixed/` 的清單裡註明。
 
@@ -57,10 +69,12 @@
 
 不認得的 JSON 不算圖集，不寫進 `unreadable`。`batch-breaks` 只用 Spine `.atlas` 對應骨架。
 
+同一張頁面圖被好幾個圖集列出時（同一個骨架匯出兩份、留著舊的圖集），只檢查一次，用列出最多區塊的那個圖集，其他圖集寫在 `where.atlases`。
+
 每一頁：
 
 - 用量 = 各區塊寬 × 高的總和 ÷ 頁面面積。旋轉過的區塊照實際占用的面積算。
-- 頁面面積達 `atlasUsage.minPagePx`，而且用量低於 `atlasUsage.minUsed` 時列出：頁面檔名、尺寸、GPU 大小、用量，以及重新排版最多可省多少（頁面 GPU 大小 ×（1 − 用量），是上限）。
+- 頁面面積達 `atlasUsage.minPagePx`、用量低於 `atlasUsage.minUsed` 時，試著把長邊減半（可重複）：每個區塊（可旋轉）放得進、而且區塊總面積不超過新頁面的 `atlasUsage.packEfficiency`，就算放得下。放得進的最小頁面比原頁面少 `atlasUsage.minSaveMb` 以上才列出：原尺寸、新尺寸、用量、少多少記憶體。放不進更小的頁面時不列，因為只重新排版省不到。
 
 PNG 頁面另外看每個區塊的透明邊：解碼該頁，找出每個區塊內 alpha 不為 0 的範圍。透明部分占區塊面積達 `atlasUsage.trimShare`，而且區塊面積達 `atlasUsage.minRegionPx` 的區塊，每頁合成一條 finding：區塊數、合計約占頁面多少，以及透明部分最多的幾個區塊的名稱、原尺寸、實際內容尺寸。JPEG 頁面沒有 alpha，跳過這一項；WebP 頁面目前不解碼，也跳過。交錯（interlaced）的 PNG 不解碼，寫進 `unreadable`。
 
@@ -84,8 +98,8 @@ PNG 頁面另外看每個區塊的透明邊：解碼該頁，找出每個區塊�
 
 解碼後大小 = 長度 × `runtime.audioDecodeRate` × 聲道數 × `runtime.audioBytesPerSample`。預設值是瀏覽器 Web Audio 的做法：整段解碼成 32-bit 浮點，取樣率是 AudioContext 的取樣率（通常 48 kHz），跟檔案本身的取樣率和位元率無關。原生平台或串流播放時，改 `runtime` 或只把這個數字當上限看。
 
-- 立體聲，而且長度不超過 `audio.sfxMaxSec`：`note`，寫「短音效是立體聲，轉成單聲道後解碼大小減半」。
-- 長度達 `audio.longSec`：`note`，寫長度和解碼後大小。
+- 立體聲，而且長度不超過 `audio.sfxMaxSec`：全部合成一條 `note`，列出檔案和合計大小；轉成單聲道最多少一半。左右聲道是否相同沒有檢查（`stereo-image` 風險）。
+- 長度達 `audio.longSec`：`note`，寫長度和解碼後大小；改法是串流播放或縮短循環段。
 - 單一檔案解碼後達 `audio.highMb`：`high`。
 
 全部音效解碼後的合計寫在 `totals.audioMB`。
@@ -94,27 +108,35 @@ PNG 頁面另外看每個區塊的透明邊：解碼該頁，找出每個區塊�
 
 讀每個 Spine `.json`。初始姿勢有附件、而且 alpha 達 `fillLayers.alphaVisible` 的 slot，如果每一段動畫在 0 秒時都沒有顯示它（附件被關掉，或 alpha 低於門檻），就列出。合計面積（每片最多 1 個畫面）達 `setupPoseHidden.minPx` 才列。合計達 1 個畫面時標成 `high`；沒有設計解析度時一律 `note`。沒有動畫的骨架不檢查。
 
-列出 slot 名稱、附件、面積。骨架還沒播動畫、或停在初始姿勢時，這些附件會整片畫出來。
+列出 slot 名稱、附件、面積，以及每段動畫是怎麼藏它的（`hiddenBy`）：`attachment`（附件 key 關掉）、`alpha`（每段都用 alpha 0）、`mixed`（有些用 alpha）。骨架剛顯示、還沒套上動畫的那一幀，這些附件會整片畫出來。
+
+改法 `spine-setup-attachment-off`：關掉初始姿勢的附件；用 alpha 藏它的動畫（`alphaAnims`）先在第 0 秒補一個附件 key，否則之後靠 alpha 淡入時就永遠不會出現。
 
 ## alpha-hidden（估算）
 
-同樣的取樣（每 `fillLayers.sampleSec`）。附件還掛著，但 alpha 低於 `alphaHidden.maxAlpha` 的片段：連續時間達 `alphaHidden.minSec`、而且面積達 `alphaHidden.minPx` 才算。同一個 slot 只留面積 × 秒數最大的一段。每個骨架合成一條 finding：slot、動畫、秒數、最低 alpha、面積。合計達 1 個畫面時標成 `high`。
+同樣的取樣（每 `fillLayers.sampleSec`）。附件還掛著，但 alpha 低於 `alphaHidden.maxAlpha` 的片段：連續時間達 `alphaHidden.minSec`、而且面積達 `alphaHidden.minPx` 才算。每個 slot、每段動畫各記一筆：起訖秒數、秒數、最低 alpha、圖、面積。每個骨架合成一條 finding。`level` 看同一段動畫、同一時間點被藏起來的合計面積（不跨動畫、不跨時間相加），達 1 個畫面時標成 `high`。
 
-alpha 接近 0 時看不到，但引擎照樣送進 GPU 畫。程式在執行時改的透明度看不到。
+alpha 接近 0 時看不到，但按 `runtime.zeroAlphaDrawn` 的假設，引擎照樣整片畫。程式在執行時改的透明度看不到。
+
+改法 `spine-attachment-off-while-hidden`（`apply` 可自動做）：只處理 alpha 低於 `fillLayers.alphaVisible`（真的看不到）、而且持續達 `alphaHidden.minSec` 的區間。區間開始加附件 key 設成空；alpha 開始回升的那一刻加 key 換回原本那時該顯示的附件；區間內原有的附件 key 改成空。alpha 介於 `fillLayers.alphaVisible` 和 `alphaHidden.maxAlpha` 之間的不改，留給美術決定。
 
 ## static-slots（估算）
 
-逐段動畫看：這段動畫裡，slot 的每條 slot 時間軸（顏色、附件）都只有一個值（所有關鍵幀除了時間和曲線都相同，或沒有時間軸），沒有 deform 時間軸；掛的骨骼和所有上層骨骼的骨骼時間軸也都只有一個值，且不受 IK、transform、path 約束：算這段動畫的靜態 slot。附件可以是初始姿勢掛的，也可以是動畫第 0 秒才掛上的（背景常把天空、遠景分在不同動畫各自打開）。動畫開始時看得到的靜態 slot 達 `staticSlots.minCount` 個、合計面積達 `staticSlots.minPx` 時，列出靜態面積最大的那段動畫的 slot 名稱與面積，以及其他也達門檻的動畫。一律 `note`。程式是否另外控制這些節點，檔案裡看不到。
+逐段動畫看：這段動畫裡，slot 的每條 slot 時間軸（顏色、附件）都只有一個值（所有關鍵幀除了時間和曲線都相同，或沒有時間軸），沒有 deform 時間軸；掛的骨骼和所有上層骨骼的骨骼時間軸也都只有一個值，且不受 IK、transform、path 約束：算這段動畫的靜態 slot。附件可以是初始姿勢掛的，也可以是動畫第 0 秒才掛上的（背景常把天空、遠景分在不同動畫各自打開）。面積不到畫面 0.5% 的不算。動畫開始時看得到的靜態 slot 達 `staticSlots.minCount` 個、合計面積達 `staticSlots.minPx` 時，列出靜態面積最大的那段動畫的 slot 名稱與面積，以及其他也達門檻的動畫。在別的動畫會動的 slot 標出動畫名（`movesIn`），不建議合併；`outcome` 只算所有動畫都不動的那些。一律 `note`。程式是否另外控制這些節點，檔案裡看不到。
 
 ## batch-breaks（估算）
 
 需要找得到骨架的圖集：同資料夾、同檔名的 `.atlas`，否則同資料夾裡唯一的 `.atlas`。找不到就不檢查。
 
-依 `slots` 的繪製順序，把當下畫出的附件（alpha 為 0 的也算，因為照樣會畫）逐一比對：跟前一片的圖集頁或混合模式不同，就多一次 draw call；兩者都變時記成換圖集頁。clipping 附件另外計數，並打斷合批。取初始姿勢和每段動畫每個取樣點裡最多的一個。達 `batchBreaks.list` 時列出，達 `batchBreaks.high` 時標成 `high`。列出動畫、時間、draw call 數、換頁與換混合模式的次數、最常見的切換。drawOrder 時間軸不計算；骨架以外的 UI 也會打斷合批，這裡看不到。
+依 `slots` 的繪製順序，把當下畫出的附件（alpha 為 0 的也算，因為照樣會畫）逐一比對：跟前一片的圖集頁或混合模式不同，就多一次 draw call；兩者都變時記成換圖集頁。clipping 附件另外計數，並打斷合批。取初始姿勢和每段動畫每個取樣點裡最多的一個。達 `batchBreaks.list` 時列出，達 `batchBreaks.high` 時標成 `high`。列出動畫、時間、draw call 數、換頁與換混合模式的次數、最常見的切換，以及前幾個切換發生在哪兩個 slot 之間（`numbers.edges`）。drawOrder 時間軸不計算；骨架以外的 UI 也會打斷合批，這裡看不到。
 
 ## locale-duplicates
 
-路徑裡的語系資料夾：上一層資料夾名稱含 `lang`、`locale`、`i18n`、`l10n`、`translat` 時，形狀像語系代碼的名稱（2–3 個英文字母，或 `zh-TW`、`pt_BR` 這種寫法）都算；否則名稱必須是已知的語系代碼（ISO 639-1、常見的 ISO 639-2、Windows 三字母代碼，`bg` 除外，因為通常是背景），而且同一層至少還有一個已知語系代碼的資料夾。`ui`、`fx` 這類資料夾不算。把這段換成 `*`當作同一張圖的不同語系版本。同一個 `*` 路徑在 2 個以上的語系裡逐位元組相同，就是重複。每個 `*` 資料夾合成一條 finding：哪些圖、幾份、哪些語系、多出多少檔案大小、同時載入多個語系時多占多少 GPU。多出的檔案大小達 `localeDuplicates.minMb` 才列。一律 `note`。
+路徑裡的語系資料夾：上一層資料夾名稱含 `lang`、`locale`、`i18n`、`l10n`、`translat` 時，形狀像語系代碼的名稱（2–3 個英文字母，或 `zh-TW`、`pt_BR` 這種寫法）都算；否則名稱必須是已知的語系代碼（ISO 639-1、常見的 ISO 639-2、Windows 三字母代碼，`bg` 除外，因為通常是背景），而且同一層至少還有一個已知語系代碼的資料夾。`ui`、`fx` 這類資料夾不算。把這段換成 `*`當作同一張圖的不同語系版本。同一個 `*` 路徑在 2 個以上的語系裡逐位元組相同，就是重複。每個 `*` 資料夾合成一條 finding：哪些圖、幾份、哪些語系相同、哪些語系內容不同、多出多少檔案大小。影響只算下載與安裝包；玩家一次只載一個語系，記憶體不算。改法是「沒有該語系的版本就讀預設語系」，要 RD 改載入路徑。多出的檔案大小達 `localeDuplicates.minMb` 才列。一律 `note`。
+
+## 只差語系的 finding
+
+任何規則的 finding，檔案路徑只差語系資料夾、標題一樣的，合成一條：`template` 是把語系換成 `*` 的路徑，`variants` 列出語系。`apply` 會對每個語系的檔案都做。
 
 ## soft-downscale
 
@@ -144,7 +166,18 @@ PNG 才檢查（JPEG、WebP 不解碼）。不是圖集頁的圖整張看；圖�
 
 ## 執行環境假設
 
-`thresholds.json` 的 `runtime` 是換算用的假設，不是門檻：每像素 bytes、音效解碼取樣率、每個樣本 bytes。預設值是網頁（WebGL、Web Audio）。報告裡用到它們的數字都是「按這個假設」的上限。
+`thresholds.json` 的 `runtime` 是換算用的假設，不是門檻：每像素 bytes、音效解碼取樣率、每個樣本 bytes、alpha 0 的附件是否照畫（`zeroAlphaDrawn`）、換算下載時間用的網速（`downloadMbps`、`downloadLabel`）。預設值是網頁（WebGL、Web Audio）。報告裡用到它們的數字都是「按這個假設」。
+
+`totals.gpuMB` 是所有圖片（每個語系都算）的合計；`totals.gpuMBOneLocale` 只算語系資料夾以外的圖，加上圖片記憶體最多的那一個語系。
+
+## apply：自動改
+
+`node cli.js apply <資料夾> --ids <id,...>`（或 `--all-auto`，`--findings` 可重用已跑過的 findings.json）。只做 `actions` 裡 `auto` 為 true 的改法，結果寫到 `out/<時間>-<名稱>/fixed/`，路徑相同，原始資料夾不動；`applied.json` 記下每個檔案改了哪些地方、略過哪些、為什麼。
+
+- 圖片（`strip-metadata`、`recompress-png`）：同 `fix`，像素逐位元組比對。
+- Spine（`spine-attachment-off-while-hidden`、`spine-setup-attachment-off`）：改之前和改之後，每段動畫每 `fillLayers.sampleSec`、以及每個關鍵影格的時間點，比對「alpha 達 `fillLayers.alphaVisible` 的 slot 和附件」是否完全相同；初始姿勢只允許少掉要關的那幾個 slot。有任何不同就不寫出。寫出的檔案另外記「看不見卻還在畫」的量（層·秒）改前改後各多少。
+
+不能自動的改法（縮圖、合併圖層、重新打包、調整繪製順序、語系 fallback、音效轉檔）只列在 `actions`，由美術或 RD 手動做。
 
 ## 不做的規則
 

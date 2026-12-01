@@ -89,8 +89,8 @@ assert.strictEqual(by("texture-size", "big/huge.png").level, "high", "over 4096 
 var au = by("atlas-usage", "spine/sym.png");
 assert.ok(au && au.numbers.used < 0.1 && au.numbers.atlas === "spine/sym.atlas", "half-empty page");
 assert.ok(!by("atlas-usage", "spine4/fx.png"), "full 4.x page not listed");
-assert.ok(/立體聲/.test(by("audio-size", "sfx/click.wav").detail), "short stereo wav");
-assert.ok(/立體聲/.test(by("audio-size", "sfx/coin.ogg").detail), "short stereo ogg");
+var sfx = doc.findings.find(function (f) { return f.rule === "audio-size" && f.numbers.files; });
+assert.ok(sfx && sfx.where.files.indexOf("sfx/click.wav") >= 0 && sfx.where.files.indexOf("sfx/coin.ogg") >= 0, "short stereo sounds in one row");
 assert.ok(by("audio-size", "bgm/main.mp3"), "long mp3");
 assert.ok(doc.unreadable.some(function (u) { return /voice\.m4a/.test(u); }), "m4a unreadable");
 assert.deepStrictEqual(doc.spine, { "3.8.99": 1 }, "spine versions");
@@ -251,7 +251,7 @@ put3("fx/glow.png", smooth);
 var noisy = (function () { var seed = 1; return pngRGBA(600, 600, function () { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed & 255; }); })();
 put3("fx/noise.png", noisy);
 var T3 = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "protocol", "thresholds.json"), "utf8"));
-T3.localeDuplicates.minMb = 0;
+T3.localeDuplicates.minMb = 0; T3.batchBreaks.list = 6;
 var doc3 = check(root3, { design: { w: 600, h: 600, source: "test" }, thresholds: T3 });
 var rule3 = function (r, file) { return doc3.findings.filter(function (f) { return f.rule === r && (!file || f.file === file); }); };
 var sp = rule3("setup-pose-hidden", "spine/fx.json")[0];
@@ -259,9 +259,9 @@ assert.ok(sp && sp.numbers.slots.length === 1 && sp.numbers.slots[0].slot === "f
 var ah = rule3("alpha-hidden", "spine/fx.json")[0];
 assert.ok(ah && ah.numbers.slots.some(function (s) { return s.slot === "fade" && s.anim === "play" && s.sec >= 1; }), "alpha-hidden " + JSON.stringify(ah && ah.numbers));
 var st = rule3("static-slots", "spine/fx.json")[0];
-assert.deepStrictEqual(st && st.numbers.slots.slice().sort(), ["st1", "st2", "st3"], "static-slots");
+assert.deepStrictEqual(st && st.numbers.slots.map(function (x) { return x.slot; }).sort(), ["st1", "st2", "st3"], "static-slots");
 var stbg = rule3("static-slots", "spine/bg.json")[0];
-assert.deepStrictEqual(stbg && stbg.numbers.slots.slice().sort(), ["far", "hill", "sky"], "static-slots keyed by the animation " + JSON.stringify(stbg && stbg.numbers));
+assert.deepStrictEqual(stbg && stbg.numbers.slots.map(function (x) { return x.slot; }).sort(), ["far", "hill", "sky"], "static-slots keyed by the animation " + JSON.stringify(stbg && stbg.numbers));
 var bb = rule3("batch-breaks", "spine/fx.json")[0];
 assert.ok(bb && bb.numbers.draws >= 6 && bb.numbers.pageSwitches + bb.numbers.blendSwitches >= 5, "batch-breaks " + JSON.stringify(bb && bb.numbers));
 var once = rule3("static-slots").filter(function (f) { return /lang\//.test(f.file); });
@@ -276,6 +276,31 @@ assert.ok(rule3("soft-downscale", "fx/glow.png").length === 1, "smooth image can
 assert.ok(rule3("soft-downscale", "fx/noise.png").length === 0, "noise cannot");
 var fast3 = check(root3, { design: { w: 600, h: 600, source: "test" }, thresholds: T3, fast: true });
 assert.ok(!fast3.findings.some(function (f) { return f.rule === "soft-downscale"; }), "--fast skips soft-downscale");
+
+// --- Evidence fields and apply.
+doc3.findings.forEach(function (f) { assert.ok(f.id && f.outcome && f.outcome.text && Array.isArray(f.risks) && Array.isArray(f.actions), "structured fields on " + f.rule); });
+assert.strictEqual(new Set(doc3.findings.map(function (f) { return f.id; })).size, doc3.findings.length, "ids unique");
+// flash is hidden by an attachment key in "play" and by alpha in "idle": the fix must key it on in idle.
+assert.ok(sp.numbers.slots[0].hiddenBy === "mixed" && sp.numbers.slots[0].alphaAnims.join() === "idle", "hiddenBy " + JSON.stringify(sp.numbers.slots[0]));
+var { apply } = require("../lib/apply");
+var outA = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-apply-"));
+var resA = apply(root3, doc3, [sp.id, ah.id], outA, { thresholds: T3 });
+var okA = resA.filter(function (r) { return r.ok && r.file === "spine/fx.json"; })[0];
+assert.ok(okA, "apply wrote fx.json " + JSON.stringify(resA));
+var fx2 = JSON.parse(fs.readFileSync(path.join(outA, "fixed", "spine", "fx.json"), "utf8"));
+assert.ok(!fx2.slots.find(function (s) { return s.name === "flash"; }).attachment, "setup attachment off");
+// idle keeps flash at alpha 0 the whole time, so alpha-hidden keys it off at 0 s; either way idle
+// now sets it at 0 s instead of relying on the setup pose.
+assert.ok(fx2.animations.idle.slots.flash.attachment && (fx2.animations.idle.slots.flash.attachment[0].time || 0) === 0, "idle keys flash at 0 s");
+assert.strictEqual(fx2.animations.play.slots.fade.attachment[0].name, null, "fade keyed off while alpha is 0");
+var docA = check(path.join(outA, "fixed"), { design: { w: 600, h: 600, source: "test" }, thresholds: T3 });
+assert.ok(!docA.findings.some(function (f) { return f.file === "spine/fx.json" && (f.rule === "alpha-hidden" || f.rule === "setup-pose-hidden"); }), "fixed skeleton no longer listed");
+// A change that would alter the picture is refused: key a visible slot off by hand and check.
+var bad = JSON.parse(JSON.stringify(doc3));
+bad.findings = [{ id: "x1", rule: "alpha-hidden", file: "spine/fx.json", actions: [{ action: "spine-attachment-off-while-hidden", auto: true, params: { items: [{ slot: "p1", anim: "play" }] } }] }];
+var resB = apply(root3, bad, ["x1"], fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-apply-")), { thresholds: T3 });
+assert.ok(resB.every(function (r) { return !r.ok; }), "nothing written for a visible slot");
+fs.rmSync(outA, { recursive: true, force: true });
 var root3Keep = root3;
 // --- Engines: a plain folder keeps local/ and build/; a Cocos project skips them only at its root.
 var root4 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-eng-"));
@@ -286,7 +311,7 @@ var d4 = check(path.join(root4, "plain"), {});
 assert.strictEqual(d4.input.kind, "spine-export", "plain folder is not an engine project");
 assert.strictEqual(d4.input.files.images, 3, "plain folder keeps local/, build/, temp/");
 assert.ok(d4.design === null && d4.summary.some(function (x) { return /沒有認出引擎專案/.test(x); }), "no design without --design");
-var d4d = check(path.join(root4, "plain"), { design: { w: 600, h: 600, source: "--design" } });
+var d4d = check(path.join(root4, "plain"), { design: { w: 600, h: 600, source: "--design" }, thresholds: T3 });
 ["fill-layers", "setup-pose-hidden", "alpha-hidden", "static-slots", "batch-breaks"].forEach(function (r) {
   assert.ok(d4d.findings.some(function (f) { return f.rule === r; }), r + " runs on a plain folder with --design");
 });

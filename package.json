@@ -1,6 +1,6 @@
 {
   "name": "art-preflight",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Check game art (Spine exports, atlases, images, audio) before handover.",
   "license": "MIT",
   "private": true,
