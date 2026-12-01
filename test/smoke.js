@@ -219,6 +219,19 @@ var skel = {
 put3("spine/fx.json", JSON.stringify(skel));
 put3("spine/fx.atlas", "\nfx.png\nsize: 1024,1024\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\nr1\n  rotate: false\n  xy: 0, 0\n  size: 300, 300\n  orig: 300, 300\n  offset: 0, 0\n  index: -1\nr2\n  rotate: false\n  xy: 300, 0\n  size: 300, 300\n  orig: 300, 300\n  offset: 0, 0\n  index: -1\nr3\n  rotate: false\n  xy: 600, 0\n  size: 300, 300\n  orig: 300, 300\n  offset: 0, 0\n  index: -1\n\nfx2.png\nsize: 512,512\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\npg2\n  rotate: false\n  xy: 0, 0\n  size: 300, 300\n  orig: 300, 300\n  offset: 0, 0\n  index: -1\n");
 put3("spine/fx.png", png(1024, 1024));
+// Layers switched on by the animation itself (nothing in the setup pose): sky, far and hill are
+// keyed once and never change, the hill bone holds one offset; cloud moves.
+put3("spine/bg.json", JSON.stringify({
+  skeleton: { hash: "bg", spine: "3.8.99" },
+  bones: [{ name: "root" }, { name: "hillB", parent: "root" }, { name: "cloudB", parent: "root" }],
+  slots: [{ name: "sky", bone: "root" }, { name: "far", bone: "root" }, { name: "hill", bone: "hillB" }, { name: "cloud", bone: "cloudB" }],
+  skins: { default: { sky: { r1: reg("r1") }, far: { r2: reg("r2") }, hill: { r3: reg("r3") }, cloud: { r1: reg("r1") } } },
+  animations: { loop: {
+    slots: { sky: { attachment: [{ time: 0, name: "r1" }] }, far: { attachment: [{ time: 0, name: "r2" }], color: [{ color: "ffffffff" }, { time: 2, color: "ffffffff" }] },
+      hill: { attachment: [{ time: 0, name: "r3" }] }, cloud: { attachment: [{ time: 0, name: "r1" }] } },
+    bones: { hillB: { translate: [{ x: 5, y: 0 }, { time: 2, x: 5, y: 0 }] }, cloudB: { translate: [{ x: 0 }, { time: 2, x: 50 }] } }
+  } }
+}));
 put3("spine/fx2.png", png(512, 512));
 // The same skeleton in two language folders: listed once, with the copy.
 var skel2 = JSON.parse(JSON.stringify(skel)); skel2.skeleton.hash = "v";
@@ -247,6 +260,8 @@ var ah = rule3("alpha-hidden", "spine/fx.json")[0];
 assert.ok(ah && ah.numbers.slots.some(function (s) { return s.slot === "fade" && s.anim === "play" && s.sec >= 1; }), "alpha-hidden " + JSON.stringify(ah && ah.numbers));
 var st = rule3("static-slots", "spine/fx.json")[0];
 assert.deepStrictEqual(st && st.numbers.slots.slice().sort(), ["st1", "st2", "st3"], "static-slots");
+var stbg = rule3("static-slots", "spine/bg.json")[0];
+assert.deepStrictEqual(stbg && stbg.numbers.slots.slice().sort(), ["far", "hill", "sky"], "static-slots keyed by the animation " + JSON.stringify(stbg && stbg.numbers));
 var bb = rule3("batch-breaks", "spine/fx.json")[0];
 assert.ok(bb && bb.numbers.draws >= 6 && bb.numbers.pageSwitches + bb.numbers.blendSwitches >= 5, "batch-breaks " + JSON.stringify(bb && bb.numbers));
 var once = rule3("static-slots").filter(function (f) { return /lang\//.test(f.file); });

@@ -104,7 +104,7 @@ alpha 接近 0 時看不到，但引擎照樣送進 GPU 畫。程式在執行時
 
 ## static-slots（估算）
 
-所有動畫都沒有這個 slot 的 slot 時間軸（顏色、附件）、deform 時間軸，掛的骨骼和所有上層骨骼都沒有骨骼時間軸、也不受 IK、transform、path 約束，而且初始姿勢有附件：算靜態 slot。初始姿勢看得到的靜態 slot 達 `staticSlots.minCount` 個、合計面積達 `staticSlots.minPx` 時列出名稱與面積。一律 `note`。程式是否另外控制這些節點，檔案裡看不到。
+逐段動畫看：這段動畫裡，slot 的每條 slot 時間軸（顏色、附件）都只有一個值（所有關鍵幀除了時間和曲線都相同，或沒有時間軸），沒有 deform 時間軸；掛的骨骼和所有上層骨骼的骨骼時間軸也都只有一個值，且不受 IK、transform、path 約束：算這段動畫的靜態 slot。附件可以是初始姿勢掛的，也可以是動畫第 0 秒才掛上的（背景常把天空、遠景分在不同動畫各自打開）。動畫開始時看得到的靜態 slot 達 `staticSlots.minCount` 個、合計面積達 `staticSlots.minPx` 時，列出靜態面積最大的那段動畫的 slot 名稱與面積，以及其他也達門檻的動畫。一律 `note`。程式是否另外控制這些節點，檔案裡看不到。
 
 ## batch-breaks（估算）
 
