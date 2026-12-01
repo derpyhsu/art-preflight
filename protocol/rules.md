@@ -6,10 +6,14 @@
 
 每條 finding 的 `level` 是 `note`（列出）或 `high`（明顯超出），各規則自己判斷。報告用的是 `priority`（P0–P3），由 `level` 和 `outcome.kind` 決定：
 
-- **P0**：`high` 而且影響幀率（`fill`、`draws`），或圖片單邊超過 `textureSize.maxSide`（部分手機顯示不出來）。
-- **P1**：其他 `high`（記憶體、下載量大，或畫面會閃一下）。
-- **P2**：沒到 `high` 的幀率或畫面瑕疵（`static-slots` 除外）；記憶體達 `priority.p2MemoryMb` MB，或下載量達 `priority.p2DownloadMb` MB。
-- **P3**：其他，順手可改。
+- **P0**：圖片單邊超過 `textureSize.maxSide`（部分手機顯示不出來）；`fill-layers` 是 `high` 而且超過 `fillLayers.list` 層的時間達 `priority.p0MinSec`；`alpha-hidden` 同一時刻藏起來的達 `fillLayers.list` 層（`runtime.zeroAlphaDrawn` 為 false 時一律 P3）。
+- **P1**：其他 `high`：記憶體、下載量大；`batch-breaks` 的 `high`（繪製次數是 CPU 成本，最高 P1）；`alpha-hidden` 達 1 層。
+- **P2**：沒到上面的 `fill-layers`、`alpha-hidden`、`batch-breaks`；`setup-pose-hidden`（要看程式怎麼顯示骨架，最高 P2）；記憶體達 `priority.p2MemoryMb` MB，或下載量達 `priority.p2DownloadMb` MB。
+- **P3**：其他，以及 `static-slots`。
+
+同一個素材（骨架的 `.json` 與它的圖集、頁面，或同一個檔案）的 finding 互相寫在 `related`：例如透明度藏圖改掉後，疊層也會變少，兩條的數字不能相加。報告的總覽以素材為單位計數。
+
+`actions[].unattended` 只有無損的動作是 true；其他可自動的動作（`auto`）都要人看過畫面，agent 不能沒問就套用。
 
 這只是排序，不是分數。
 
@@ -83,7 +87,7 @@
 - 用量 = 各區塊寬 × 高的總和 ÷ 頁面面積。旋轉過的區塊照實際占用的面積算。
 - 頁面面積達 `atlasUsage.minPagePx`、用量低於 `atlasUsage.minUsed` 時，試著把長邊減半（可重複）：每個區塊（可旋轉）放得進、而且區塊總面積不超過新頁面的 `atlasUsage.packEfficiency`，就算放得下。放得進的最小頁面比原頁面少 `atlasUsage.minSaveMb` 以上才列出：原尺寸、新尺寸、用量、少多少記憶體。放不進更小的頁面時不列，因為只重新排版省不到。
 
-PNG 頁面另外看每個區塊的透明邊：解碼該頁，找出每個區塊內 alpha 不為 0 的範圍。透明部分占區塊面積達 `atlasUsage.trimShare`，而且區塊面積達 `atlasUsage.minRegionPx` 的區塊，每頁合成一條 finding：區塊數、合計約占頁面多少，以及透明部分最多的幾個區塊的名稱、原尺寸、實際內容尺寸。JPEG 頁面沒有 alpha，跳過這一項；WebP 頁面目前不解碼，也跳過。交錯（interlaced）的 PNG 不解碼，寫進 `unreadable`。
+PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.trimMinMb` 的頁面不列）：解碼該頁，找出每個區塊內 alpha 不為 0 的範圍。透明部分占區塊面積達 `atlasUsage.trimShare`，而且區塊面積達 `atlasUsage.minRegionPx` 的區塊，每頁合成一條 finding：區塊數、合計約占頁面多少，以及透明部分最多的幾個區塊的名稱、原尺寸、實際內容尺寸。JPEG 頁面沒有 alpha，跳過這一項；WebP 頁面目前不解碼，也跳過。交錯（interlaced）的 PNG 不解碼，寫進 `unreadable`。
 
 ## fill-layers（估算）
 
@@ -125,7 +129,9 @@ PNG 頁面另外看每個區塊的透明邊：解碼該頁，找出每個區塊�
 
 alpha 接近 0 時看不到，但按 `runtime.zeroAlphaDrawn` 的假設，引擎照樣整片畫。程式在執行時改的透明度看不到。
 
-改法 `spine-attachment-off-while-hidden`（`apply` 可自動做）：只處理 alpha 低於 `fillLayers.alphaVisible`（真的看不到）、而且持續達 `alphaHidden.minSec` 的區間。區間開始加附件 key 設成空；alpha 開始回升的那一刻加 key 換回原本那時該顯示的附件；區間內原有的附件 key 改成空。alpha 介於 `fillLayers.alphaVisible` 和 `alphaHidden.maxAlpha` 之間的不改，留給美術決定。
+finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fillLayers.alphaVisible`）的區間，`whole` 表示整段動畫都看不到。
+
+改法 `spine-attachment-off-while-hidden`（`apply` 可自動做）：只處理 alpha 低於 `fillLayers.alphaVisible`（真的看不到）、而且持續達 `alphaHidden.minSec` 的區間。進出這個區間的那段淡入淡出是曲線（bezier）、而且前後值不同時，不自動改（這裡把曲線當直線算，算不準），寫進略過。區間開始加附件 key 設成空；alpha 開始回升的那一刻加 key 換回原本那時該顯示的附件；區間內原有的附件 key 改成空。alpha 介於 `fillLayers.alphaVisible` 和 `alphaHidden.maxAlpha` 之間的不改，留給美術決定。
 
 ## static-slots（估算）
 
@@ -182,7 +188,9 @@ PNG 才檢查（JPEG、WebP 不解碼）。不是圖集頁的圖整張看；圖�
 `node cli.js apply <資料夾> --ids <id,...>`（或 `--all-auto`，`--findings` 可重用已跑過的 findings.json）。只做 `actions` 裡 `auto` 為 true 的改法，結果寫到 `out/<時間>-<名稱>/fixed/`，路徑相同，原始資料夾不動；`applied.json` 記下每個檔案改了哪些地方、略過哪些、為什麼。
 
 - 圖片（`strip-metadata`、`recompress-png`）：同 `fix`，像素逐位元組比對。
-- Spine（`spine-attachment-off-while-hidden`、`spine-setup-attachment-off`）：改之前和改之後，每段動畫每 `fillLayers.sampleSec`、以及每個關鍵影格的時間點，比對「alpha 達 `fillLayers.alphaVisible` 的 slot 和附件」是否完全相同；初始姿勢只允許少掉要關的那幾個 slot。有任何不同就不寫出。寫出的檔案另外記「看不見卻還在畫」的量（層·秒）改前改後各多少。
+- Spine（`spine-attachment-off-while-hidden`、`spine-setup-attachment-off`）：改之前和改之後，每段動畫每 `fillLayers.sampleSec`、以及每個關鍵影格的時間點，比對「alpha 達 `fillLayers.alphaVisible` 的 slot 和附件」是否完全相同；初始姿勢只允許少掉要關的那幾個 slot。有任何不同就不寫出；「看不見卻還在畫」的量（層·秒）沒有變少也不寫出。動畫之間的交叉淡化（mix）、多軌播放沒有模擬，所以換回附件、補 key、初始姿勢這三種改動列為「必看」。
+
+`applied.json` 每筆改動是結構化資料：`kind`（`off`、`restore`、`key-on`、`setup-off`）、`slot`、`anim`、`from`、`to`、`attachment`、`animSec`，以及給人看的 `text`；另外記工具版本、門檻、比對了幾段動畫和幾個時間點。輸出資料夾裡也會重新產生 `report.html`，多一節「自動修改結果」。寫出的 JSON 沿用原檔的縮排。
 
 不能自動的改法（縮圖、合併圖層、重新打包、調整繪製順序、語系 fallback、音效轉檔）只列在 `actions`，由美術或 RD 手動做。
 

@@ -66,7 +66,14 @@ function main(argv) {
     var ids = args["all-auto"] ? doc.findings.filter(function (f) { return (f.actions || []).some(function (a) { return a.auto; }); }).map(function (f) { return f.id; })
       : String(args.ids).split(",").map(function (x) { return x.trim(); }).filter(Boolean);
     var res = apply(root, doc, ids, outDir);
-    fs.writeFileSync(path.join(outDir, "applied.json"), JSON.stringify({ tool: "art-preflight", version: doc.version, input: doc.input.name, results: res }, null, 2));
+    var T0 = JSON.parse(fs.readFileSync(path.join(__dirname, "protocol", "thresholds.json"), "utf8"));
+    fs.writeFileSync(path.join(outDir, "applied.json"), JSON.stringify({ tool: "art-preflight", version: require("./package.json").version, findingsVersion: doc.version, input: doc.input.name,
+      thresholds: { sampleSec: T0.fillLayers.sampleSec, alphaVisible: T0.fillLayers.alphaVisible, alphaHiddenMax: T0.alphaHidden.maxAlpha, minSec: T0.alphaHidden.minSec }, results: res }, null, 2));
+    // The report again, now with what apply wrote.
+    doc.applied = res;
+    fs.writeFileSync(path.join(outDir, "findings.json"), JSON.stringify(doc, null, 2));
+    fs.writeFileSync(path.join(outDir, "report.html"), html(doc));
+    console.log("report:   " + path.join(outDir, "report.html"));
     res.forEach(function (r) {
       console.log((r.ok ? "✓ " : "✗ ") + (r.file || r.id) + (r.ok ? "：" + (r.changes || []).length + " 處" : "：" + r.reason));
       (r.skipped || []).forEach(function (x) { console.log("   略過 " + x); });

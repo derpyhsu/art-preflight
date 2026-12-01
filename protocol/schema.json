@@ -227,6 +227,10 @@
                 },
                 "params": {
                   "type": "object"
+                },
+                "unattended": {
+                  "type": "boolean",
+                  "description": "true only for lossless actions: safe to run without anyone looking. Other auto actions need a person to look at the result."
                 }
               }
             }
@@ -249,7 +253,18 @@
               "P2",
               "P3"
             ],
-            "description": "P0 frame rate clearly hurt or a picture that may not show; P1 other high (memory, download, a flash); P2 smaller frame-rate causes, or memory/download over the priority thresholds; P3 the rest. See protocol/rules.md."
+            "description": "See protocol/rules.md: P0 frame rate clearly hurt (lasting) or a picture that may not show; P1 large memory/download, many draw calls; P2 smaller frame-rate causes, a setup-pose flash, medium memory/download; P3 the rest."
+          },
+          "related": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ids of findings on the same asset; their numbers must not be added up."
+          },
+          "group": {
+            "type": "string",
+            "description": "The asset key the report groups by (skeleton with its atlas and pages, or one file)."
           }
         }
       }
@@ -327,6 +342,10 @@
         "type": "string"
       },
       "description": "Rules that ran, so a rule with no findings shows as checked, 0."
+    },
+    "applied": {
+      "type": "array",
+      "description": "Only in the report written by apply: apply's results (see applied.json)."
     }
   }
 }

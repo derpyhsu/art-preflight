@@ -2,7 +2,7 @@
   "runtime": { "bytesPerPixel": 4, "audioDecodeRate": 48000, "audioBytesPerSample": 4, "zeroAlphaDrawn": true, "downloadMbps": 9, "downloadLabel": "Fast 4G（約 9 Mbps）" },
   "imageMetadata": { "minKb": 20, "highShare": 0.5, "highMinKb": 100 },
   "textureSize": { "warnSide": 2048, "maxSide": 4096, "bloatMinKb": 200 },
-  "atlasUsage": { "minPagePx": 1048576, "minUsed": 0.7, "trimShare": 0.25, "minRegionPx": 16384, "packEfficiency": 0.85, "minSaveMb": 1 },
+  "atlasUsage": { "minPagePx": 1048576, "minUsed": 0.7, "trimShare": 0.25, "minRegionPx": 16384, "packEfficiency": 0.85, "minSaveMb": 1, "trimMinMb": 0.5 },
   "fillLayers": { "sampleSec": 0.1, "alphaVisible": 0.01, "list": 1.5, "high": 3, "topSlots": 5 },
   "audio": { "sfxMaxSec": 3, "longSec": 30, "highMb": 10 },
   "setupPoseHidden": { "minPx": 40000 },
@@ -12,5 +12,5 @@
   "softDownscale": { "minPx": 65536, "minPsnr": 40, "minDrawn": 0.3, "minSaveMb": 1 },
   "localeDuplicates": { "minMb": 0.5 },
   "fix": { "minSaveKb": 4, "minSaveShare": 0.03 },
-  "priority": { "p2MemoryMb": 5, "p2DownloadMb": 1 }
+  "priority": { "p0MinSec": 0.3, "p2MemoryMb": 5, "p2DownloadMb": 1 }
 }

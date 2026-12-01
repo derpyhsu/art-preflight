@@ -179,7 +179,8 @@ put2("spine/fx.json", JSON.stringify({
     slots: { s3: { color: [{ color: "ffffffff" }, { time: 1, color: "ffffff00" }] }, s4: { attachment: [{ time: 0.45, name: "m" }] } }
   } }
 }));
-var doc2 = check(root2, { design: { w: 100, h: 100, source: "test" } });
+var T2 = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "protocol", "thresholds.json"), "utf8")); T2.atlasUsage.trimMinMb = 0;
+var doc2 = check(root2, { design: { w: 100, h: 100, source: "test" }, thresholds: T2 });
 var trim = doc2.findings.find(function (f) { return f.rule === "atlas-usage" && f.file === "fx/trim.png"; });
 assert.ok(trim && trim.numbers.regions.length === 1 && trim.numbers.regions[0].name === "sparse" && trim.numbers.regions[0].cw === 32, "trim finding " + JSON.stringify(trim && trim.numbers));
 var fl = doc2.findings.find(function (f) { return f.rule === "fill-layers"; });
@@ -284,6 +285,16 @@ assert.strictEqual(new Set(doc3.findings.map(function (f) { return f.id; })).siz
 // flash is hidden by an attachment key in "play" and by alpha in "idle": the fix must key it on in idle.
 assert.ok(sp.numbers.slots[0].hiddenBy === "mixed" && sp.numbers.slots[0].alphaAnims.join() === "idle", "hiddenBy " + JSON.stringify(sp.numbers.slots[0]));
 var { apply } = require("../lib/apply");
+// Curved fades are not followed exactly, so a span that starts in one is marked and left alone.
+var { lowIntervals } = require("../lib/spine");
+var li1 = lowIntervals({ base: 1, keys: [{ t: 0, a: 1, bezier: true }, { t: 1, a: 0 }, { t: 2, a: 0 }] }, 2, 0.01);
+assert.ok(li1.length === 1 && li1[0].curved && li1[0].e === Infinity, "curved fade marked " + JSON.stringify(li1));
+var li2 = lowIntervals({ base: 1, keys: [{ t: 0, a: 1 }, { t: 1, a: 0, bezier: true }, { t: 2, a: 0 }, { t: 3, a: 1 }] }, 3, 0.01);
+assert.ok(li2.length === 1 && !li2[0].curved && Math.abs(li2[0].s - 1) < 0.01 && li2[0].e > 2, "bezier between equal values is fine " + JSON.stringify(li2));
+// Same skeleton's findings are linked; only lossless actions run unattended.
+assert.ok(ah.related && ah.related.indexOf(sp.id) >= 0, "related on the same skeleton");
+assert.ok(doc3.findings.every(function (f) { return (f.actions || []).every(function (x) { return x.unattended === (!!x.auto && x.safety === "lossless"); }); }), "unattended only lossless");
+assert.ok(ah.numbers.slots.some(function (x) { return x.slot === "fade" && x.whole; }), "fade hidden for the whole animation");
 var outA = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-apply-"));
 var resA = apply(root3, doc3, [sp.id, ah.id], outA, { thresholds: T3 });
 var okA = resA.filter(function (r) { return r.ok && r.file === "spine/fx.json"; })[0];
