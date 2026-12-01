@@ -530,3 +530,79 @@ console.log("smoke ok");
   fs.rmSync(root6, { recursive: true, force: true });
   console.log("pngopt ok");
 })();
+
+// --- static-slots over the whole skeleton: a slot one animation switches off, a moving slot
+// between still ones, a draw-order key, and a second skin each keep slots out of a merge group.
+(function () {
+  var root8 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-merge-"));
+  var put8 = function (rel, s) { var f = path.join(root8, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
+  var reg8 = function () { return { width: 300, height: 300 }; };
+  var names1 = ["s1", "s2", "mv", "s3", "s4", "off1", "off2", "do1", "do2", "sk1", "sk2"];
+  var skin1 = {};
+  names1.forEach(function (n) { skin1[n] = {}; skin1[n]["img_" + n] = reg8(); });
+  put8("spine/merge1.json", JSON.stringify({
+    skeleton: { hash: "m1", spine: "3.8.99" },
+    bones: [{ name: "root" }, { name: "mover", parent: "root" }],
+    slots: names1.map(function (n) { return { name: n, bone: n === "mv" ? "mover" : "root", attachment: "img_" + n }; }),
+    skins: { default: skin1, alt: { sk1: { img_sk1: reg8() } } },
+    animations: {
+      A: { bones: { mover: { translate: [{ x: 0 }, { time: 1, x: 40 }] } }, drawOrder: [{ time: 0, offsets: [{ slot: "do1", offset: 1 }] }] },
+      B: { slots: { off1: { attachment: [{ time: 0, name: null }] } } }
+    }
+  }));
+  var names2 = ["a", "b", "c", "d", "m"], skin2 = {};
+  names2.forEach(function (n) { skin2[n] = {}; skin2[n]["img_" + n] = reg8(); });
+  put8("spine/merge2.json", JSON.stringify({
+    skeleton: { hash: "m2", spine: "3.8.99" },
+    bones: [{ name: "root" }, { name: "mover", parent: "root" }],
+    slots: names2.map(function (n) { return { name: n, bone: n === "m" ? "mover" : "root", attachment: "img_" + n }; }),
+    skins: { default: skin2 },
+    animations: { X: { bones: { mover: { translate: [{ x: 0 }, { time: 1, x: 40 }] } }, drawOrder: [{ time: 0.5, offsets: [{ slot: "m", offset: -2 }] }] } }
+  }));
+  var d = check(root8, { design: { w: 600, h: 600, source: "test" } });
+  var groupsOf = function (file) {
+    var f = d.findings.filter(function (x) { return x.rule === "static-slots" && x.file === file; })[0];
+    return f ? f.numbers.groups.map(function (g) { return g.slots.map(function (s) { return s.slot; }); }).sort() : null;
+  };
+  assert.deepStrictEqual(groupsOf("spine/merge1.json"), [["s1", "s2"], ["s3", "s4"]], "a moving slot splits the run; switched off in one animation, a draw-order key, a second skin leave slots out");
+  assert.deepStrictEqual(groupsOf("spine/merge2.json"), [["a", "b"], ["c", "d"]], "a draw-order key that puts a slot between still ones splits the run");
+  fs.rmSync(root8, { recursive: true, force: true });
+  console.log("merge ok");
+})();
+
+// --- atlas-mismatch and missing-region.
+(function () {
+  var root9 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-atlas-"));
+  var put9 = function (rel, s) { var f = path.join(root9, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
+  var region = function (n, x) { return n + "\n  rotate: false\n  xy: " + x + ", 0\n  size: 300, 300\n  orig: 300, 300\n  offset: 0, 0\n  index: -1\n"; };
+  var atlasText = function (pageFile, w, h, names) { return "\n" + pageFile + "\nsize: " + w + "," + h + "\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n" + names.map(function (n, i) { return region(n, i * 300); }).join(""); };
+  var skelOf = function (names) {
+    var skin = {};
+    names.forEach(function (n) { skin["s_" + n] = {}; skin["s_" + n][n] = { width: 300, height: 300 }; });
+    return JSON.stringify({ skeleton: { hash: names.join(""), spine: "3.8.99" }, bones: [{ name: "root" }], slots: names.map(function (n) { return { name: "s_" + n, bone: "root", attachment: n }; }), skins: { default: skin }, animations: {} });
+  };
+  // A skeleton whose PNG was replaced by a smaller one: the third region falls outside it.
+  put9("spine/bad.json", skelOf(["a", "b", "c"]));
+  put9("spine/bad.atlas", atlasText("bad.png", 1024, 512, ["a", "b", "c"]));
+  put9("spine/bad.png", png(700, 300));
+  // The same mismatch with no skeleton next to it.
+  put9("old/left.atlas", atlasText("left.png", 1024, 512, ["a"]));
+  put9("old/left.png", png(512, 512));
+  // A skeleton that asks for a picture its atlas does not have.
+  put9("spine/miss.json", skelOf(["a", "b"]));
+  put9("spine/miss.atlas", atlasText("miss.png", 1024, 512, ["a"]));
+  put9("spine/miss.png", png(1024, 512));
+  var d = check(root9, { design: { w: 600, h: 600, source: "test" } });
+  var one = function (rule, file) { return d.findings.filter(function (f) { return f.rule === rule && f.file === file; })[0]; };
+  var bad = one("atlas-mismatch", "spine/bad.png");
+  assert.ok(bad && bad.priority === "P0" && bad.numbers.outside === 1 && bad.numbers.paired, "mismatch next to its skeleton is P0 " + JSON.stringify(bad && bad.numbers));
+  var left = one("atlas-mismatch", "old/left.png");
+  assert.ok(left && left.priority === "P3" && !left.numbers.paired, "mismatch with no skeleton is P3");
+  assert.ok(!d.unreadable.some(function (u) { return /bad\.png|left\.png/.test(u); }), "a mismatch is a finding, not an unreadable file");
+  assert.ok(!d.findings.some(function (f) { return (f.rule === "atlas-usage" || f.rule === "soft-downscale") && f.file === "spine/bad.png"; }), "a mismatched page is not checked further");
+  var miss = one("missing-region", "spine/miss.json");
+  assert.ok(miss && miss.priority === "P0" && miss.numbers.count === 1 && miss.numbers.missing[0].region === "b", "missing region " + JSON.stringify(miss && miss.numbers));
+  assert.ok(!one("missing-region", "spine/bad.json"), "every region found");
+  fs.rmSync(root9, { recursive: true, force: true });
+  console.log("atlas ok");
+})();

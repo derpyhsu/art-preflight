@@ -6,10 +6,10 @@
 
 每條 finding 的 `level` 是 `note`（列出）或 `high`（明顯超出），各規則自己判斷。報告用的是 `priority`（P0–P3），由 `level` 和 `outcome.kind` 決定：
 
-- **P0**：圖片單邊超過 `textureSize.maxSide`（部分手機顯示不出來）；`fill-layers` 同一時刻看得到的、或 `alpha-hidden` 同一時刻看不到卻還在畫的（只算列出的那幾處），達 `fillLayers.high` 層的時間有 `priority.p0MinSec` 以上。兩條用同一套門檻。`runtime.zeroAlphaDrawn` 為 false 時 `alpha-hidden` 一律 P3。初始姿勢（沒有動畫）的疊層沒有時間長短，達 `fillLayers.high` 就算。
+- **P0**：圖片單邊超過 `textureSize.maxSide`（部分手機顯示不出來）；`missing-region`（骨架讀不出來）；同資料夾有骨架在用的 `atlas-mismatch`（圖取錯位置）；`fill-layers` 同一時刻看得到的、或 `alpha-hidden` 同一時刻看不到卻還在畫的（只算列出的那幾處），達 `fillLayers.high` 層的時間有 `priority.p0MinSec` 以上。兩條用同一套門檻。`runtime.zeroAlphaDrawn` 為 false 時 `alpha-hidden` 一律 P3。初始姿勢（沒有動畫）的疊層沒有時間長短，達 `fillLayers.high` 就算。
 - **P1**：其他 `high`：記憶體、下載量大；`batch-breaks` 的 `high`（draw call 是 CPU 成本，最高 P1）；`fill-layers`、`alpha-hidden` 達 `fillLayers.list` 層的時間有 `priority.p0MinSec` 以上。
 - **P2**：沒到上面的 `fill-layers`、`alpha-hidden`、`batch-breaks`；`setup-pose-hidden`（要看程式怎麼顯示骨架，最高 P2）；記憶體達 `priority.p2MemoryMb` MB，或下載量達 `priority.p2DownloadMb` MB。
-- **P3**：其他，以及 `static-slots`。
+- **P3**：其他，以及 `static-slots`、沒有骨架在用的 `atlas-mismatch`（可能是沒在用的舊檔）。
 
 同一個素材（骨架的 `.json` 與它的圖集、頁面，或同一個檔案）的 finding 互相寫在 `related`。疊層只算看得到的（alpha 達 `fillLayers.alphaVisible`），透明度藏圖算看不到卻還在畫的：同一時刻實際在畫的是兩者相加（`fill-layers` 的 `numbers.hiddenAtPeak` 是疊層峰值那一刻看不到的層數），改掉藏圖不會讓疊層的數字變少。同一張圖的記憶體可省量（圖集浪費、縮半、尺寸過大）會重疊，不能相加。圖集頁上的 finding 都連到那一頁所屬的圖集（列出最多區塊的那個）。報告的總覽以素材為單位計數，每個素材算它最高的那一級。
 
@@ -70,6 +70,14 @@
 
 全部圖片的 GPU 大小合計寫在 `totals.gpuMB`。這個數字是「全部同時載入」的上限，實際用量要看遊戲當下載入了哪些圖。
 
+## atlas-mismatch
+
+.atlas 記錄的頁面寬高跟 PNG 實際寬高不同時，一頁一條 `high`：寫兩個尺寸、區塊總數、位置加尺寸超出 PNG 的區塊數（`numbers.outside`），預覽是實際的 PNG 框出 .atlas 記錄的區塊。等比例縮放過的也列：有的執行環境照 PNG 實際尺寸換算座標。這頁的透明邊、縮半、用量都不檢查（座標不可信），也不寫進讀不了的檔案。同資料夾有骨架配到這個圖集（見 `batch-breaks` 的配對方式）時 `numbers.paired` 是 true，P0；沒有的話 P3。建議是整組重新匯出，不判斷是 PNG 還是 .atlas 錯。
+
+## missing-region
+
+骨架配得到圖集時（同資料夾同檔名的 `.atlas`，否則同資料夾唯一的 `.atlas`），每個 skin 裡的 region、mesh、linkedmesh 附件，用 `path`（沒有就用附件名）到 .atlas 的區塊名稱找；找不到的列成一條 `high`（P0）：執行階段找不到區塊會直接報錯，整個骨架讀不出來。圖集是猜的（同資料夾唯一的那個）而且一半以上都找不到時，當成配錯圖集，不列。Spine 4.1 的序列（`sequence`）附件不檢查。
+
 ## atlas-usage
 
 讀這些圖集格式（`lib/atlas.js`、`lib/sheets.js`），都換成同一種「頁面 + 區塊」資料：
@@ -114,7 +122,7 @@ PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.tri
 解碼後大小 = 長度 × `runtime.audioDecodeRate` × 聲道數 × `runtime.audioBytesPerSample`。預設值是瀏覽器 Web Audio 的做法：整段解碼成 32-bit 浮點，取樣率是 AudioContext 的取樣率（通常 48 kHz），跟檔案本身的取樣率和位元率無關。解碼後的資料從載入起一直留在記憶體，到釋放為止，不是只有播放時才占。原生平台或串流播放時，改 `runtime` 或只把這個數字當上限看。
 
 - 立體聲，但左右聲道是同一個聲音：全部合成一條 `note`，列出檔案和合計大小；轉成單聲道少一半，聽起來一樣。MP3（Layer III）不解碼，讀每個 frame 的 side info：聯合立體聲開 M/S 時，side（左減右）那一路沒有任何資料就是左右相同；左右分開編碼的 frame，兩個聲道的編碼參數完全一樣就是同一個聲音。有聲音的 frame 有 95% 以上這樣、而且 side 占全部資料 0.5% 以下，才算一樣。WAV 逐樣本比對。其他格式（OGG 等）沒辦法比對，只在摘要寫幾個。只差一點的（例如有一點左右移動或殘響）不算一樣。
-- 長度達 `audio.longSec`：`note`，寫長度和解碼後大小；改法是串流播放或縮短循環段。
+- 長度達 `audio.longSec`：`note`，寫長度和解碼後大小；改法是改用 `<audio>` 邊播邊解碼（記憶體只留正在播的一小段），或縮短循環段。引擎 adapter 認得已經設成邊播邊解碼的（Cocos 2.x：`.meta` 的 `downloadMode` 是 1，DOM Audio），這種不列，也不算進記憶體合計。
 - 單一檔案解碼後達 `audio.highMb`：`high`。
 
 全部音效解碼後的合計寫在 `totals.audioMB`。
@@ -139,7 +147,13 @@ finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fi
 
 ## static-slots（估算）
 
-逐段動畫看：這段動畫裡，slot 的每條 slot 時間軸（顏色、附件）都只有一個值（所有關鍵幀除了時間和曲線都相同，或沒有時間軸），沒有 deform 時間軸；掛的骨骼和所有上層骨骼的骨骼時間軸也都只有一個值，且不受 IK、transform、path 約束：算這段動畫的靜態 slot。附件可以是初始姿勢掛的，也可以是動畫第 0 秒才掛上的（背景常把天空、遠景分在不同動畫各自打開）。面積不到畫面 0.5% 的不算。動畫開始時看得到的靜態 slot 達 `staticSlots.minCount` 個、合計面積達 `staticSlots.minPx` 時，列出靜態面積最大的那段動畫的 slot 名稱與面積，以及其他也達門檻的動畫。在別的動畫會動的 slot 標出動畫名（`movesIn`），不建議合併；`outcome` 只算所有動畫都不動的那些：合成一張只省得到彼此重疊的部分（各片面積加總 − 聯集面積，用動畫第 0 秒的三角形算；`numbers.overlapPx`），另外少算幾個 slot。互不重疊的片合成一張幾乎不省填色。一律 `note`。程式是否另外控制這些節點，檔案裡看不到。
+看整個骨架，因為合併會影響每一段動畫。一個 slot 可以合併，要同時符合：
+
+- 每段動畫裡都不動：slot 的每條時間軸（顏色、附件）只有一個值（所有關鍵幀除了時間和曲線都相同，或沒有時間軸），沒有 deform；掛的骨骼和所有上層骨骼的時間軸也只有一個值，且不受 IK、transform、path 約束。
+- 每段動畫的狀態都一樣：從沒被 key（一直是初始姿勢），或每段動畫都從 0 秒起 key 成同一組值（背景常在動畫第 0 秒才打開天空、遠景）。只在部分動畫被 key 的不算：它在沒 key 的動畫裡顯示什麼，要看之前播了哪段。第一個 key 不在 0 秒的也不算。
+- 沒有繪製順序 key 移動它，也只有一個 skin 給它附件。
+
+可以合併、而且動畫第 0 秒看得到（alpha 達 `fillLayers.alphaVisible`）的 slot，依初始姿勢的繪製順序分組：相鄰、混合模式相同的成一組；中間夾著會畫出來的別的 slot（初始姿勢有附件，或動畫會把附件打開）就分開，從來不畫的 slot 不影響。每個繪製順序 key 的順序也要一起檢查：別的 slot 插進組裡，或組裡的前後順序對調，就在那裡分開。兩個以上才成一組。所有組合計達 `staticSlots.minCount` 個 slot、面積達 `staticSlots.minPx` 時列出。合成一張只省得到彼此重疊的部分（每組各片面積加總 − 聯集面積，用第 0 秒的三角形算；`numbers.groups[].overlapPx`），另外每組少算組內 slot 數 − 1 個 slot。互不重疊的片合成一張幾乎不省填色。一律 `note`。程式、場景是否另外用到這些 slot，檔案裡看不到。
 
 ## batch-breaks（估算）
 
@@ -204,4 +218,4 @@ PNG 才檢查（JPEG、WebP 不解碼）。不是圖集頁的圖整張看；圖�
 
 ## 相同的骨架
 
-內容逐位元組相同的 `.json` 骨架只檢查第一個，其他的路徑寫在第一個骨架每條 finding 的 `numbers.sameAs`。
+內容逐位元組相同的 `.json` 骨架，而且配到的 `.atlas` 也逐位元組相同（或都沒有配到），只檢查第一個，其他的路徑寫在第一個骨架每條 finding 的 `numbers.sameAs`。

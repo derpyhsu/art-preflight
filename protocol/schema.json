@@ -88,6 +88,8 @@
             "enum": [
               "image-metadata",
               "texture-size",
+              "atlas-mismatch",
+              "missing-region",
               "atlas-usage",
               "soft-downscale",
               "locale-duplicates",
@@ -259,7 +261,8 @@
                 "h": { "type": "number" },
                 "crop": { "type": "object", "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "w": { "type": "number" }, "h": { "type": "number" }, "rotate": { "type": "boolean" } } },
                 "marks": { "type": ["array", "null"] },
-                "label": { "type": "string" }
+                "label": { "type": "string" },
+                "blend": { "type": "string", "description": "additive, screen or multiply: the report shows it on black, as drawn." }
               }
             }
           },
