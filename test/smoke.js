@@ -606,3 +606,67 @@ console.log("smoke ok");
   fs.rmSync(root9, { recursive: true, force: true });
   console.log("atlas ok");
 })();
+
+// --- Review round two: two .atlas files on one page, clip ends, weighted meshes, priority over
+// every animation, and the report's wording.
+(function () {
+  var root10 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-r2-"));
+  var put10 = function (rel, s) { var f = path.join(root10, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
+  var sq = function () { return { width: 300, height: 300 }; };
+  var region = function (n, x) { return n + "\n  rotate: false\n  xy: " + x + ", 0\n  size: 300, 300\n  orig: 300, 300\n  offset: 0, 0\n  index: -1\n"; };
+  var atlasText = function (pageFile, w, h, names) { return "\n" + pageFile + "\nsize: " + w + "," + h + "\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n" + names.map(function (n, i) { return region(n, i * 300); }).join(""); };
+  var still = function (names, extra) {
+    var skin = {};
+    names.forEach(function (n) { skin[n] = {}; skin[n]["i_" + n] = sq(); });
+    return Object.assign({ skeleton: { hash: names.join(""), spine: "3.8.99" }, bones: [{ name: "root" }, { name: "mover", parent: "root" }],
+      slots: names.map(function (n) { return { name: n, bone: "root", attachment: "i_" + n }; }), skins: { default: skin },
+      animations: { go: { bones: { mover: { translate: [{ x: 0 }, { time: 1, x: 40 }] } } } } }, extra || {});
+  };
+
+  // One page listed by two .atlas files: pair.atlas fits the PNG and its skeleton uses it; old.atlas
+  // records another size and nothing uses it.
+  put10("a/pair.json", JSON.stringify(still(["a", "b"])));
+  put10("a/pair.atlas", atlasText("pair.png", 1024, 512, ["i_a", "i_b"]));
+  put10("a/old.atlas", atlasText("pair.png", 2048, 2048, ["i_a"]));
+  put10("a/pair.png", png(1024, 512));
+
+  // A clipping attachment that ends on b2: b1 + b2 are clipped, b3 + b4 are not.
+  var clip = still(["b1", "b2", "b3", "b4"]);
+  clip.slots.unshift({ name: "clip", bone: "root", attachment: "mask" });
+  clip.skins.default.clip = { mask: { type: "clipping", end: "b2", vertexCount: 4, vertices: [-300, -300, 300, -300, 300, 300, -300, 300] } };
+  put10("c/clip.json", JSON.stringify(clip));
+
+  // w2 sits on the still root bone but its mesh is weighted to the moving bone.
+  var wm = still(["w1", "w2", "w3", "w4", "w5"]);
+  wm.skins.default.w2 = { i_w2: { type: "mesh", uvs: [0, 0, 1, 0, 1, 1, 0, 1], triangles: [0, 1, 2, 2, 3, 0], hull: 4, width: 300, height: 300,
+    vertices: [1, 1, -150, -150, 1, 1, 1, 150, -150, 1, 1, 1, 150, 150, 1, 1, 1, -150, 150, 1] } };
+  put10("w/weighted.json", JSON.stringify(wm));
+
+  // "spike" peaks highest for one sample; "long" stays at 3 layers for 2 s: the level is P0.
+  var names13 = []; for (var i = 0; i < 13; i++) names13.push("f" + i);
+  var skinF = {}; names13.forEach(function (n) { skinF[n] = {}; skinF[n]["i_" + n] = sq(); });
+  var on = function (list, off) { var s = {}; list.forEach(function (n) { s[n] = { attachment: [{ time: 0, name: "i_" + n }].concat(off != null ? [{ time: off, name: null }] : []) }; }); return s; };
+  put10("f/fill.json", JSON.stringify({
+    skeleton: { hash: "f", spine: "3.7-from-3.8-from-4.0.62" }, bones: [{ name: "root" }],
+    slots: names13.map(function (n) { return { name: n, bone: "root" }; }), skins: { default: skinF },
+    animations: { spike: { slots: Object.assign(on(names13, 0.1), { f0: { attachment: [{ time: 0, name: "i_f0" }, { time: 0.1, name: null }, { time: 1, name: null }] } }) },
+      long: { slots: Object.assign(on(names13.slice(0, 12)), { f0: { attachment: [{ time: 0, name: "i_f0" }, { time: 2, name: "i_f0" }] } }) } }
+  }));
+
+  var d = check(root10, { design: { w: 600, h: 600, source: "test" } });
+  var rows = function (rule, file) { return d.findings.filter(function (f) { return f.rule === rule && (!file || f.file === file); }); };
+  var mm = rows("atlas-mismatch", "a/pair.png");
+  assert.ok(mm.length === 1 && mm[0].where.atlas === "a/old.atlas" && mm[0].priority === "P3" && mm[0].numbers.otherFits === "a/pair.atlas", "the stale .atlas is listed, unpaired " + JSON.stringify(mm.map(function (f) { return f.numbers; })));
+  var groups = function (file) { var f = rows("static-slots", file)[0]; return f ? f.numbers.groups.map(function (g) { return g.slots.map(function (s) { return s.slot; }); }).sort() : null; };
+  assert.deepStrictEqual(groups("c/clip.json"), [["b1", "b2"], ["b3", "b4"]], "a clip's end splits the run");
+  var wg = groups("w/weighted.json");
+  assert.ok(!wg || !wg.some(function (g) { return g.indexOf("w2") >= 0; }), "a mesh weighted to a moving bone is not merged " + JSON.stringify(wg));
+  var fl = rows("fill-layers", "f/fill.json")[0];
+  assert.ok(fl && fl.numbers.anim === "spike" && fl.priority === "P0", "the level comes from the animation over the line longest " + JSON.stringify(fl && { p: fl.priority, n: fl.numbers.overHighSecMax }));
+  var page = require("../lib/report").html(d, { images: {} });
+  assert.ok(page.indexOf("原檔 4.0.62，經 3.8 降到 3.7") >= 0, "the version chain is named");
+  assert.ok(page.indexOf("匯回專案再存檔") < 0, "no import-back advice");
+  assert.ok(/幀（[\d.]+ 秒，以 30 fps 換算）/.test(page), "frames with seconds, 30 fps noted");
+  fs.rmSync(root10, { recursive: true, force: true });
+  console.log("round2 ok");
+})();

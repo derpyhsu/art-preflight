@@ -262,7 +262,9 @@
                 "crop": { "type": "object", "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "w": { "type": "number" }, "h": { "type": "number" }, "rotate": { "type": "boolean" } } },
                 "marks": { "type": ["array", "null"] },
                 "label": { "type": "string" },
-                "blend": { "type": "string", "description": "additive, screen or multiply: the report shows it on black, as drawn." }
+                "blend": { "type": "string", "description": "additive, screen or multiply: the report shows it on black, as drawn." },
+                "view": { "type": "object", "description": "A frame larger than the picture (an .atlas page bigger than its PNG): { w, h }; the rest is empty." },
+                "note": { "type": "string", "description": "For a picture of 16×16 or less: its size, and whether it is one flat color or fully transparent." }
               }
             }
           },
