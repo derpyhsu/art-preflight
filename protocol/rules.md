@@ -4,7 +4,14 @@
 
 判斷由 `cli.js` 呼叫各規則的程式完成。不要手寫 findings。要改規則，同時改這份文件和程式。
 
-每條 finding 的 `level` 是 `note`（列出）或 `high`（明顯超出）。這只是排序用，不是分數。
+每條 finding 的 `level` 是 `note`（列出）或 `high`（明顯超出），各規則自己判斷。報告用的是 `priority`（P0–P3），由 `level` 和 `outcome.kind` 決定：
+
+- **P0**：`high` 而且影響幀率（`fill`、`draws`），或圖片單邊超過 `textureSize.maxSide`（部分手機顯示不出來）。
+- **P1**：其他 `high`（記憶體、下載量大，或畫面會閃一下）。
+- **P2**：沒到 `high` 的幀率或畫面瑕疵（`static-slots` 除外）；記憶體達 `priority.p2MemoryMb` MB，或下載量達 `priority.p2DownloadMb` MB。
+- **P3**：其他，順手可改。
+
+這只是排序，不是分數。
 
 每條 finding 另外帶這些欄位（`protocol/schema.json`），給人看也給 agent 讀：
 

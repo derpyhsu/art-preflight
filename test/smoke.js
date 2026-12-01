@@ -278,7 +278,8 @@ var fast3 = check(root3, { design: { w: 600, h: 600, source: "test" }, threshold
 assert.ok(!fast3.findings.some(function (f) { return f.rule === "soft-downscale"; }), "--fast skips soft-downscale");
 
 // --- Evidence fields and apply.
-doc3.findings.forEach(function (f) { assert.ok(f.id && f.outcome && f.outcome.text && Array.isArray(f.risks) && Array.isArray(f.actions), "structured fields on " + f.rule); });
+doc3.findings.forEach(function (f) { assert.ok(f.id && /^P[0-3]$/.test(f.priority) && f.outcome && f.outcome.text && Array.isArray(f.risks) && Array.isArray(f.actions), "structured fields on " + f.rule); });
+assert.strictEqual(by("texture-size", "big/huge.png").priority, "P0", "over 4096 is P0");
 assert.strictEqual(new Set(doc3.findings.map(function (f) { return f.id; })).size, doc3.findings.length, "ids unique");
 // flash is hidden by an attachment key in "play" and by alpha in "idle": the fix must key it on in idle.
 assert.ok(sp.numbers.slots[0].hiddenBy === "mixed" && sp.numbers.slots[0].alphaAnims.join() === "idle", "hiddenBy " + JSON.stringify(sp.numbers.slots[0]));

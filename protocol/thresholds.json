@@ -11,5 +11,6 @@
   "batchBreaks": { "list": 10, "high": 20 },
   "softDownscale": { "minPx": 65536, "minPsnr": 40, "minDrawn": 0.3, "minSaveMb": 1 },
   "localeDuplicates": { "minMb": 0.5 },
-  "fix": { "minSaveKb": 4, "minSaveShare": 0.03 }
+  "fix": { "minSaveKb": 4, "minSaveShare": 0.03 },
+  "priority": { "p2MemoryMb": 5, "p2DownloadMb": 1 }
 }

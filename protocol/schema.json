@@ -75,6 +75,7 @@
           "id",
           "rule",
           "level",
+          "priority",
           "file",
           "title",
           "outcome",
@@ -240,6 +241,15 @@
           "template": {
             "type": "string",
             "description": "With variants: the path with the language folder as *."
+          },
+          "priority": {
+            "enum": [
+              "P0",
+              "P1",
+              "P2",
+              "P3"
+            ],
+            "description": "P0 frame rate clearly hurt or a picture that may not show; P1 other high (memory, download, a flash); P2 smaller frame-rate causes, or memory/download over the priority thresholds; P3 the rest. See protocol/rules.md."
           }
         }
       }

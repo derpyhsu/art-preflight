@@ -20,7 +20,7 @@ Read [AGENTS.md](../../AGENTS.md), [rules](../../protocol/rules.md) and [thresho
 When the user asks which findings to fix, or to fix them:
 
 1. Read `findings.json`: each finding has `id`, `outcome` (what changes, plain words first), `certainty`, `risks`, `actions` (`auto`, `safety`), `owner`, `where`. Do not read `report.html` for this.
-2. Propose a list grouped by `safety`: `lossless` (safe), `art-review` with `auto: true` (apply writes a version; an artist plays it once in Spine), and the rest (manual; name the owner). Put frame-rate outcomes (`fill`, `draws`) first. Say which numbers are estimates, and never add up savings listed in `overlaps`.
+2. Propose a list grouped by `safety`: `lossless` (safe), `art-review` with `auto: true` (apply writes a version; an artist plays it once in Spine), and the rest (manual; name the owner). Order by `priority` (P0 first) and say the P label for each item. Say which numbers are estimates, and never add up savings listed in `overlaps`.
 3. Only on the user's yes: `node cli.js apply "<folder>" --findings "<findings.json>" --ids <id,...>` (or `--all-auto` when the user says all). It writes `out/<utc>-<name>/fixed/` and `applied.json`; the input folder is never touched.
 4. Relay from `applied.json`: files written, "看不見卻還在畫" before → after, what was skipped and why (for example alpha above the invisible threshold, left to the artist). Every Spine file written was checked: the visible picture is the same at every sample and key time.
 5. Copying `fixed/` back into the project is the user's call.
