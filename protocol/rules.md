@@ -172,11 +172,17 @@ finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fi
 每條 finding 寫建議的改法會讓畫面怎樣（`visual`），給人排工，也給 agent 判斷能不能直接做：
 
 - `same`（畫面不變）：`alpha-hidden`、`setup-pose-hidden`、`image-metadata`、`atlas-usage`（3.x mesh 的圖已排除）、`locale-duplicates`、左右聲道一樣的 `audio-size`。可以交給自動修正或 agent，改完逐幀比對確認。
-- `intended`（回到原本樣子）：`mesh-stripped`、`atlas-mismatch`、`missing-region`。現在顯示錯，改完跟 Spine 編輯器或原圖一樣；比對的對象是編輯器的樣子。
+- `intended`（回到原本樣子）：`mesh-stripped`、`atlas-mismatch`、`missing-region`。現在顯示錯，改完跟 Spine 編輯器或原圖一樣；比對的對象是編輯器的樣子。這三條目前暫不放進報告（見下）。
 - `close`（畫面幾乎一樣）：`soft-downscale`、`texture-size`、`batch-breaks`、`static-slots`、改用 `<audio>` 播放的 `audio-size`。先試，改前改後比對差多少，人看一眼。
 - `changes`（畫面會變）：`fill-layers`。由美術決定取捨，先確認實機真的卡再改。
 
 `alpha-hidden` 清單裡有第 0 幀就關的（從前一段動畫交叉淡化過來會直接不見）或曲線淡入淡出（幀數約略）時是 `close`；每一處都只是淡出經過 0、沒有要改的，不標。音效的字樣是「聲音不變」「聽起來幾乎一樣」。
+
+## 暫不放進報告
+
+`thresholds.json` 的 `report.holdRules` 列的規則照常檢查、寫進 findings.json（每條 `held: true`），報告不放：不出卡片、不進「先做這幾件」、不算進摘要和計數、不列在「沒發現問題」。同一個素材的其他卡片不連到它（`related` 不含），改在哪的理由（`numbers.route.why`）也不算它。
+
+目前是 `mesh-stripped`、`atlas-mismatch`、`missing-region`：從檔案只看得出遊戲裡會跟 Spine 編輯器不一樣，看不出現在的樣子是不是美術故意調的，也看不出這個骨架有沒有在用。等有實機佐證（遊戲截圖對照編輯器、確認有載入）再放回報告。`atlas-usage` 不裁 3.x mesh 用的圖（見 `mesh-stripped`）照舊：那是讓建議的改法不改變現在的畫面。
 
 ## 報告最上面：先做這幾件
 

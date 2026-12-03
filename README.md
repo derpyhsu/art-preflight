@@ -184,6 +184,8 @@ P0  轉場.json　Spine JSON
 
 規則的判斷方式寫在 `protocol/rules.md`，門檻在 `protocol/thresholds.json`。
 
+`atlas-mismatch`、`missing-region` 和 3.x mesh 的圖被裁過（`mesh-stripped`）照常檢查、寫進 findings.json，目前不放進報告（`report.holdRules`）：從檔案看不出遊戲裡現在的樣子是不是故意的，等有實機佐證再放回。
+
 內容相同的 Spine 骨架（例如每個語系各放一份，配到的 .atlas 也相同）只列一次，其他路徑寫在同一列。
 
 ## 檢查不到的

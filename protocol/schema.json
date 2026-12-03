@@ -304,6 +304,10 @@
             "enum": ["same", "intended", "close", "changes"],
             "description": "What the suggested fix does to the picture: same (nothing visible changes), intended (it shows wrong now; after the fix it looks as in the editor), close (nearly the same; compare before and after), changes (the artist decides what to give up)."
           },
+          "held": {
+            "type": "boolean",
+            "description": "Checked and kept in findings.json, left out of the report for now (thresholds report.holdRules; protocol/rules.md)."
+          },
           "group": {
             "type": "string",
             "description": "The asset key the report groups by (skeleton with its atlas and pages, or one file)."
