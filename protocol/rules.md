@@ -6,7 +6,7 @@
 
 每條 finding 的 `level` 是 `note`（列出）或 `high`（明顯超出），各規則自己判斷。報告用的是 `priority`（P0–P3），由 `level` 和 `outcome.kind` 決定：
 
-- **P0**：圖片單邊超過 `textureSize.maxSide`（部分手機顯示不出來）；`missing-region`（骨架讀不出來）；同資料夾有骨架在用的 `atlas-mismatch`（圖取錯位置）；`fill-layers` 同一時刻看得到的、或 `alpha-hidden` 同一時刻看不到卻還在畫的（只算列出的那幾處），達 `fillLayers.high` 層的時間有 `priority.p0MinSec` 以上（任何一段動畫達到就算，不只峰值那段）。兩條用同一套門檻。`runtime.zeroAlphaDrawn` 為 false 時 `alpha-hidden` 一律 P3。初始姿勢（沒有動畫）的疊層沒有時間長短，達 `fillLayers.high` 就算。
+- **P0**：圖片單邊超過 `textureSize.maxSide`（部分手機顯示不出來）；`missing-region`（骨架讀不出來）；同資料夾有骨架在用的 `atlas-mismatch`（圖取錯位置）；`fill-layers` 同一時刻看得到的、或 `alpha-hidden` 同一時刻看不到卻還在畫的（只算列出的那幾處），達 `fillLayers.high` 層的時間有 `priority.p0MinSec` 以上（任何一段動畫達到就算，不只峰值那段）。兩條用同一套門檻。`runtime.zeroAlphaDrawn` 為 false 時 `alpha-hidden` 一律 P3；峰值不到 `alphaHidden.minorLayers` 層的 `alpha-hidden` 也是 P3。初始姿勢（沒有動畫）的疊層沒有時間長短，達 `fillLayers.high` 就算。
 - **P1**：其他 `high`：記憶體、下載量大；`batch-breaks` 的 `high`（draw call 是 CPU 成本，最高 P1）；`fill-layers`、`alpha-hidden` 達 `fillLayers.list` 層的時間有 `priority.p0MinSec` 以上。
 - **P2**：沒到上面的 `fill-layers`、`alpha-hidden`、`batch-breaks`；`setup-pose-hidden`（要看程式怎麼顯示骨架，最高 P2）；記憶體達 `priority.p2MemoryMb` MB，或下載量達 `priority.p2DownloadMb` MB。
 - **P3**：其他，以及 `static-slots`、沒有骨架在用的 `atlas-mismatch`（可能是沒在用的舊檔）。
@@ -111,7 +111,9 @@ PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.tri
 - 層數 = 該時間點所有計入的附件面積加總 ÷（設計寬 × 設計高）。骨架在畫面上的位置不知道，所以不扣掉畫面外的部分，只把每一片附件最多算成 1 層（超出整個畫面的部分不會畫）。假設節點縮放是 1。
 - 放大倍率（`numbers.topSlots[].scale`）= √（這片在畫面上的面積，截成 1 層之前 ÷ 它用到的貼圖像素）。region 的貼圖像素是圖集裡那塊的寬×高（`texW`×`texH`）；mesh 是 UV 蓋到的部分。找不到圖集時改跟 JSON 裡的附件尺寸比。`screens` 是這片截之前約幾個畫面大。
 
-每個骨架列出層數最高的動畫、時間點、層數，以及占最多的前 `fillLayers.topSlots` 個 slot（名稱、混合模式、層數）。峰值達 `fillLayers.list` 時列出，達 `fillLayers.high` 時標成 `high`。加色（additive）、濾色（screen）的 slot 另外註明，因為它們通常是全螢幕的光暈。
+每個骨架列出層數最高的動畫、時間點、層數，以及占最多的前 `fillLayers.topSlots` 個 slot（名稱、混合模式、層數）。
+
+比畫面大的片（截之前超過 1 個畫面；16×16 以下拉滿畫面的小圖除外，那多半是壓暗底或黑幕，本來就要蓋滿）：峰值那段動畫裡，每個這樣的 slot 和它比畫面大的時段（`numbers.bigSlots`，幀數照骨架的 fps，沒記的以 30 換算），在那些時段關掉每片少 1 層。`numbers.afterBig` 是把它們在那些時段都關掉後，這段動畫任何時間點最高剩幾層（逐一取樣重算，峰值可能換到別的時間點）。其他也超過門檻的動畫各自寫幾片、關掉約剩幾層。目標分兩段：達 `fillLayers.high` 的先降到 `fillLayers.high` 以下（脫離 P0），再往 `fillLayers.list`。峰值達 `fillLayers.list` 時列出，達 `fillLayers.high` 時標成 `high`。加色（additive）、濾色（screen）的 slot 另外註明，因為它們通常是全螢幕的光暈。
 
 設計解析度依序從這些地方讀：`--design WxH` 參數，然後是認出的引擎專案（見下方「引擎專案」）。都讀不到時，這條規則不執行，並在 `summary` 裡寫明缺什麼。
 
@@ -141,9 +143,25 @@ PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.tri
 
 alpha 接近 0 時看不到，但按 `runtime.zeroAlphaDrawn` 的假設，引擎照樣整片畫。程式在執行時改的透明度看不到。
 
-finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fillLayers.alphaVisible`）的區間，`whole` 表示整段動畫都看不到。
+finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fillLayers.alphaVisible`）的區間，`whole` 表示整段動畫都看不到。每一處都列（不截斷），`kind` 是改法：`auto`（有不是曲線的看不到區間，`apply` 改得到）、`curved`（只有曲線淡出的區間，要手改）、`dip`（只是淡出淡入時短暫經過 0，看不到的時間不到 `alphaHidden.minSec`）、`faint`（alpha 一直沒低於 `fillLayers.alphaVisible`）。`dip`、`faint` 不用改：關掉會改變畫面，要省得先把那段 alpha 改成 0。`fixPeakLayers` 是改得到的那些（在看不到的區間內）同一時刻最多少畫幾層。每一處都是 `dip` 或 `faint`、而且峰值不到 `alphaHidden.minorLayers` 的骨架不出卡：寫進 `minor.alphaDips`，報告在這節最後用一行列出名稱。
+
+報告的清單把每一處寫成要設的 key：「第 X 幀關、第 Y 幀開」。關的那一幀無條件進位、開的那一幀無條件捨去（`lib/frames.js`），照這兩格設 key 不會遮到看得到的畫面。`apply` 的改動清單用同一套幀數。
 
 改法 `spine-attachment-off-while-hidden`（`apply` 可自動做）：只處理 alpha 低於 `fillLayers.alphaVisible`（真的看不到）、而且持續達 `alphaHidden.minSec` 的區間。進出這個區間的那段淡入淡出是曲線（bezier）、而且前後值不同時，不自動改（這裡把曲線當直線算，算不準），寫進略過。區間開始加附件 key 設成空；alpha 開始回升的那一刻加 key 換回原本那時該顯示的附件；區間內原有的附件 key 改成空。alpha 介於 `fillLayers.alphaVisible` 和 `alphaHidden.maxAlpha` 之間的不改，留給美術決定。
+
+## 改在哪（自動修正的 Spine 骨架）
+
+從 .spine 原檔重新匯出，會蓋掉 `apply` 改過的 JSON。所以 `alpha-hidden`、`setup-pose-hidden` 這種可自動改的，看同一個素材（骨架、它的圖集和頁面）決定在哪裡改，寫在 `numbers.route`：
+
+- `apply-rerun`：可自動改的看不到區間超過 `alphaHidden.maxHandEdits` 處（只算一份內容，不乘語系份數），手改不實際：用 `apply`，每次從 .spine 重新匯出後都要重跑；其他要手改的照常在原檔改。
+- `source`：同一個素材另有只能在原檔做、或一定要重新匯出的問題（P2 以上的 `fill-layers`、`batch-breaks`、`atlas-usage`、Spine 圖集的 `soft-downscale`，任何 `atlas-mismatch`、`missing-region`），或有曲線淡出要手改：全部在原檔一起改、只重新匯出一次，`apply` 只用來先看效果。`why` 寫是哪幾條。
+- `apply-backfill`：其他情況：先用 `apply` 改匯出的 JSON，下次開原檔時照卡上的清單補改。
+
+驗收都一樣：重新匯出後重跑健檢，這張卡消失就算改好。
+
+## 報告最上面：先做這幾件
+
+一個素材一行，同一個素材的問題寫在同一行（一起改、只重新匯出一次）。圖會顯示錯的（P0 的 `atlas-mismatch`、`missing-region`）固定放最上面，不占名額；其他照卡片的排序（等級，同級照影響）列前 5 個 P2 以上的素材。欄位：素材、範圍（路徑前兩層，語系合併的加 `*`）、等級、要做的事（每條問題一句，含數字）、改在哪（見上）、份數（幾個語系、幾種內容）。
 
 ## static-slots（估算）
 

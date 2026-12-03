@@ -329,6 +329,17 @@
         }
       }
     },
+    "minor": {
+      "type": "object",
+      "description": "Checked and named, nothing to change: no card.",
+      "properties": {
+        "alphaDips": {
+          "type": "array",
+          "description": "Skeletons whose alpha-hidden items all only pass 0 in a fade (kind dip or faint), under alphaHidden.minorLayers at once.",
+          "items": { "type": "object", "properties": { "file": { "type": "string" }, "count": { "type": "number" }, "peakLayers": { "type": "number" } } }
+        }
+      }
+    },
     "unreadable": {
       "type": "array",
       "items": {

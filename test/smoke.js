@@ -666,7 +666,66 @@ console.log("smoke ok");
   var page = require("../lib/report").html(d, { images: {} });
   assert.ok(page.indexOf("原檔 4.0.62，經 3.8 降到 3.7") >= 0, "the version chain is named");
   assert.ok(page.indexOf("匯回專案再存檔") < 0, "no import-back advice");
-  assert.ok(/幀（[\d.]+ 秒，以 30 fps 換算）/.test(page), "frames with seconds, 30 fps noted");
+  assert.ok(/幀（[\d.]+ 秒）/.test(page) && page.indexOf("沒記的以 30 fps 換算") >= 0 && page.indexOf("秒，以 30 fps 換算") < 0, "frames with seconds; 30 fps said once at the top");
   fs.rmSync(root10, { recursive: true, force: true });
   console.log("round2 ok");
+})();
+
+// --- Review round three: every hidden item listed in frames, items that only pass 0 left alone,
+// where an automatable fix is made, pieces bigger than the screen, and the table of what to do first.
+(function () {
+  var root11 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-r3-"));
+  var put11 = function (rel, s) { var f = path.join(root11, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
+  var sq = function () { return { width: 300, height: 300 }; };
+  // n slots of 300x300 on a 600x600 design (a quarter layer each); "hidden" ones stay at alpha 0 in
+  // "go", the rest are visible. bones: extra bones; on: the bone each visible slot uses.
+  var skel = function (hidden, visible, opts) {
+    opts = opts || {};
+    var names = [], skin = {}, slots = [], anim = { slots: {}, bones: { mover: { translate: [{ x: 0 }, { time: 1, x: 40 }] } } };
+    for (var i = 0; i < hidden; i++) names.push("h" + i);
+    for (var j = 0; j < visible; j++) names.push("v" + j);
+    names.forEach(function (n) {
+      skin[n] = {}; skin[n]["i_" + n] = sq();
+      slots.push(Object.assign({ name: n, bone: n.charAt(0) === "v" && opts.on ? opts.on : "root", attachment: "i_" + n }, n.charAt(0) === "h" && !opts.dip ? { color: "ffffff00" } : {}));
+      if (n.charAt(0) === "h") anim.slots[n] = opts.dip ? { color: [{ time: 0, color: "ffffffff" }, { time: 0.4, color: "ffffff0a" }, { time: 0.5, color: "ffffff00" }, { time: 0.6, color: "ffffff0a" }, { time: 1, color: "ffffffff" }] }
+        : { color: [{ time: 0, color: "ffffff00" }, { time: 1, color: "ffffff00" }] };
+    });
+    return { skeleton: { hash: "r3" + hidden + "-" + visible, spine: "3.8.99" }, bones: [{ name: "root" }, { name: "mover", parent: "root" }].concat(opts.bones || []), slots: slots, skins: { default: skin }, animations: { go: anim } };
+  };
+  put11("many/many.json", JSON.stringify(skel(60, 0)));
+  put11("some/some.json", JSON.stringify(skel(35, 0)));
+  put11("both/both.json", JSON.stringify(skel(4, 8)));
+  put11("one/one.json", JSON.stringify(skel(1, 0)));
+  put11("dip/dip.json", JSON.stringify(skel(1, 0, { dip: true })));
+  // Four pieces on a bone scaled 3x: 900x900 on a 600x600 screen, one layer each.
+  put11("big/big.json", JSON.stringify(skel(0, 6, { bones: [{ name: "huge", parent: "root", scaleX: 3, scaleY: 3 }] })));
+  var bigJ = JSON.parse(fs.readFileSync(path.join(root11, "big/big.json"), "utf8"));
+  bigJ.slots.forEach(function (s, i) { s.bone = i < 4 ? "huge" : "root"; });
+  put11("big/big.json", JSON.stringify(bigJ));
+
+  var d = check(root11, { design: { w: 600, h: 600, source: "test" } });
+  var one = function (rule, file) { return d.findings.filter(function (f) { return f.rule === rule && f.file === file; })[0]; };
+  var many = one("alpha-hidden", "many/many.json"), some = one("alpha-hidden", "some/some.json"), both = one("alpha-hidden", "both/both.json");
+  assert.ok(many && many.numbers.slots.length === 60 && many.numbers.count === 60, "every hidden item is kept, not the first 30");
+  assert.strictEqual(many.numbers.route.kind, "apply-rerun", "more than maxHandEdits: apply, again after every export");
+  assert.strictEqual(some.numbers.route.kind, "apply-backfill", "only auto items: apply, then into the project");
+  assert.ok(one("fill-layers", "both/both.json") && both.numbers.route.kind === "source" && both.numbers.route.why.indexOf("fill-layers") >= 0, "work only the editor can do: everything in the project " + JSON.stringify(both && both.numbers.route));
+  assert.strictEqual(one("alpha-hidden", "one/one.json").priority, "P3", "little hidden at once is P3");
+  assert.ok(!one("alpha-hidden", "dip/dip.json") && d.minor.alphaDips.some(function (m) { return m.file === "dip/dip.json"; }), "only passing 0, little at once: named, no card");
+  var big = one("fill-layers", "big/big.json");
+  assert.ok(big && big.numbers.bigCount === 4 && big.numbers.afterBig != null && big.numbers.afterBig < big.numbers.peakLayers - 3.5, "pieces bigger than the screen and what is left " + JSON.stringify(big && { c: big.numbers.bigCount, a: big.numbers.afterBig, p: big.numbers.peakLayers }));
+  var page = require("../lib/report").html(d, { images: {} });
+  assert.ok(page.indexOf("先做這幾件") >= 0 && page.indexOf("改在哪：") >= 0, "the first table and where to fix");
+  assert.ok(page.indexOf("第 0 幀關") >= 0 && page.indexOf("原檔改法清單：要改 60 處") >= 0, "the full list in frames");
+  assert.ok(page.indexOf("只是淡出淡入時短暫經過 0") >= 0, "items that only pass 0 named in one line");
+  assert.ok(page.indexOf("比畫面大的 4 片") >= 0, "pieces bigger than the screen named");
+  // Frames: an "off" key never before alpha drops, an "on" key never after it rises.
+  var F = require("../lib/frames");
+  assert.ok(F.off(0.345, 30) === 11 && F.on(0.345, 30) === 10 && F.off(1, 30) === 30 && F.on(1, 30) === 30, "off rounds up, on rounds down");
+  var outR = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-r3apply-"));
+  var res = require("../lib/apply").apply(root11, d, [some.id], outR);
+  assert.ok(res.some(function (r) { return r.ok && (r.changes || []).some(function (c) { return /第 0 幀關掉附件/.test(c.text); }); }), "the change list is in frames " + JSON.stringify(res.map(function (r) { return [r.ok, r.reason, (r.changes || [])[0]]; })));
+  fs.rmSync(outR, { recursive: true, force: true });
+  fs.rmSync(root11, { recursive: true, force: true });
+  console.log("round3 ok");
 })();
