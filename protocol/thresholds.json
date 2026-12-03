@@ -6,7 +6,7 @@
   "fillLayers": { "sampleSec": 0.1, "alphaVisible": 0.01, "list": 1.5, "high": 3, "topSlots": 5 },
   "audio": { "longSec": 30, "highMb": 10 },
   "setupPoseHidden": { "minPx": 40000 },
-  "alphaHidden": { "maxAlpha": 0.05, "minSec": 0.2, "minPx": 40000, "minorLayers": 0.5, "maxHandEdits": 50 },
+  "alphaHidden": { "maxAlpha": 0.05, "minSec": 0.2, "minPx": 40000, "minorLayers": 0.5, "maxHandEdits": 150 },
   "staticSlots": { "minCount": 3, "minPx": 200000 },
   "batchBreaks": { "list": 10, "high": 20 },
   "softDownscale": { "minPx": 65536, "minPsnr": 40, "minDrawn": 0.3, "minSaveMb": 1 },

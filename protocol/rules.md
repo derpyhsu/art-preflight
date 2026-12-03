@@ -80,7 +80,7 @@
 
 ## mesh-stripped
 
-骨架 JSON 是 3.x（`skeleton.spine` 的主版本號小於 4）、而且配得到圖集時，mesh 和 linked mesh 附件用到的圖，在 .atlas 裡原尺寸（`orig`）比打包尺寸大（打包時裁過透明邊）的，每個骨架列一條。mesh 的 UV 是照整張原圖算的；3.x 的執行程式只把 UV 對到裁過的那一塊、不看偏移量，圖會被拉伸、偏移（4.0 起的執行程式會還原）。region 附件照原尺寸和偏移量還原，不受影響。差多少 = 被裁掉的寬或高 ÷ 原尺寸，取大的（`numbers.maxShare`）；差 5% 以上是 `high`（P1），以下 `note`（P2）。改法是這幾張圖不裁透明邊、整組重新匯出。執行程式的版本是從 JSON 推斷的，遊戲用改過的執行程式就不一定。
+骨架 JSON 是 3.x（`skeleton.spine` 的主版本號小於 4）、而且配得到圖集時，mesh 和 linked mesh 附件用到的圖，在 .atlas 裡原尺寸（`orig`）比打包尺寸大（打包時裁過透明邊）的，每個骨架列一條。mesh 的 UV 是照整張原圖算的；3.x 的執行程式只把 UV 對到裁過的那一塊、不看偏移量，圖會被拉伸、偏移（4.0 起的執行程式會還原）。region 附件照原尺寸和偏移量還原，不受影響。差多少 = 被裁掉的寬或高 ÷ 原尺寸，取大的（`numbers.maxShare`）；差 5% 以上是 `high`（P1），以下 `note`（P2）。改法是讓這幾張圖不被裁：在 PS 給它們左上、右下角各點一個不透明度 1% 的像素（打包設定的 Alpha threshold 保持 0），其他圖照樣裁；或整組不勾 Strip whitespace。整組重新匯出。執行程式的版本是從 JSON 推斷的，遊戲用改過的執行程式就不一定。
 
 ## atlas-usage
 
@@ -102,7 +102,7 @@
 - 用量 = 各區塊寬 × 高的總和 ÷ 頁面面積。旋轉過的區塊照實際占用的面積算。
 - 頁面面積達 `atlasUsage.minPagePx`、用量低於 `atlasUsage.minUsed` 時，試著把長邊減半（可重複）：每個區塊（可旋轉）放得進、而且區塊總面積不超過新頁面的 `atlasUsage.packEfficiency`，就算放得下。放得進的最小頁面比原頁面少 `atlasUsage.minSaveMb` 以上才列出：原尺寸、新尺寸、用量、少多少記憶體。放不進更小的頁面時不列，因為只重新排版省不到。
 
-PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.trimMinMb` 的頁面不列）：解碼該頁，找出每個區塊內 alpha 不為 0 的範圍。透明部分占區塊面積達 `atlasUsage.trimShare`，而且區塊面積達 `atlasUsage.minRegionPx` 的區塊，每頁合成一條 finding：區塊數、合計約占頁面多少，以及透明部分最多的幾個區塊的名稱、原尺寸、實際內容尺寸。3.x 骨架的 mesh 在用的區塊不能裁（見 `mesh-stripped`）：從透明邊的清單和可省量拿掉，寫在 `numbers.meshRegions`；拿掉後可省的不到 `atlasUsage.trimMinMb` 就不列。排進更小頁面的那種，頁面上有這種區塊時也寫 `numbers.meshRegions`，建議裡註明這幾張不能裁。JPEG 頁面沒有 alpha，跳過這一項；WebP 頁面目前不解碼，也跳過。交錯（interlaced）的 PNG 不解碼，寫進 `unreadable`。
+PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.trimMinMb` 的頁面不列）：解碼該頁，找出每個區塊內 alpha 不為 0 的範圍。透明部分占區塊面積達 `atlasUsage.trimShare`，而且區塊面積達 `atlasUsage.minRegionPx` 的區塊，每頁合成一條 finding：區塊數、合計約占頁面多少，以及透明部分最多的幾個區塊的名稱、原尺寸、實際內容尺寸。3.x 骨架的 mesh 在用的區塊不能裁（見 `mesh-stripped`）：從透明邊的清單和可省量拿掉（可省量是照「這幾張點角落像素、其他照樣裁」算的），寫在 `numbers.meshRegions`；拿掉後可省的不到 `atlasUsage.trimMinMb` 就不列。排進更小頁面的那種，頁面上有這種區塊時也寫 `numbers.meshRegions`，建議裡註明這幾張不能裁。JPEG 頁面沒有 alpha，跳過這一項；WebP 頁面目前不解碼，也跳過。交錯（interlaced）的 PNG 不解碼，寫進 `unreadable`。
 
 ## fill-layers（估算）
 
@@ -116,6 +116,8 @@ PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.tri
 - 放大倍率（`numbers.topSlots[].scale`）= √（這片在畫面上的面積，截成 1 層之前 ÷ 它用到的貼圖像素）。region 的貼圖像素是圖集裡那塊的寬×高（`texW`×`texH`）；mesh 是 UV 蓋到的部分。找不到圖集時改跟 JSON 裡的附件尺寸比。`screens` 是這片截之前約幾個畫面大。
 
 每個骨架列出層數最高的動畫、時間點、層數，以及占最多的前 `fillLayers.topSlots` 個 slot（名稱、混合模式、層數）。
+
+比畫面大的片的 key 會跟同一片在 `alpha-hidden` 的看不到區間合併成一份（同一段動畫）；合併後只剩不到 0.3 秒看得到的，報告寫「等於刪掉，可以改成 1–2 片比較不透明的全螢幕霧」。目標跟著等級：P0 寫先降到 `fillLayers.high` 以下，P1 寫降到 `fillLayers.list` 以下，P2（超過的時間很短）寫影響小。
 
 比畫面大的片（截之前超過 1 個畫面；16×16 以下拉滿畫面的小圖除外，那多半是壓暗底或黑幕，本來就要蓋滿）：峰值那段動畫裡，每個這樣的 slot 和它比畫面大的時段（`numbers.bigSlots`，幀數照骨架的 fps，沒記的以 30 換算），在那些時段關掉每片少 1 層。`numbers.afterBig` 是把它們在那些時段都關掉後，這段動畫任何時間點最高剩幾層（逐一取樣重算，峰值可能換到別的時間點）。其他也超過門檻的動畫各自寫幾片、關掉約剩幾層。目標分兩段：達 `fillLayers.high` 的先降到 `fillLayers.high` 以下（脫離 P0），再往 `fillLayers.list`。峰值達 `fillLayers.list` 時列出，達 `fillLayers.high` 時標成 `high`。加色（additive）、濾色（screen）的 slot 另外註明，因為它們通常是全螢幕的光暈。
 
@@ -149,7 +151,9 @@ alpha 接近 0 時看不到，但按 `runtime.zeroAlphaDrawn` 的假設，引擎
 
 finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fillLayers.alphaVisible`）的區間，`whole` 表示整段動畫都看不到。每一處都列（不截斷），`kind` 是改法：`auto`（有不是曲線的看不到區間，`apply` 改得到）、`curved`（只有曲線淡出的區間，要手改）、`dip`（只是淡出淡入時短暫經過 0，看不到的時間不到 `alphaHidden.minSec`）、`faint`（alpha 一直沒低於 `fillLayers.alphaVisible`）。`dip`、`faint` 不用改：關掉會改變畫面，要省得先把那段 alpha 改成 0。`fixPeakLayers` 是改得到的那些（在看不到的區間內）同一時刻最多少畫幾層。每一處都是 `dip` 或 `faint`、而且峰值不到 `alphaHidden.minorLayers` 的骨架不出卡：寫進 `minor.alphaDips`，報告在這節最後用一行列出名稱。
 
-報告的清單把每一處寫成要設的 key：「第 X 幀關、第 Y 幀開」。關的那一幀無條件進位、開的那一幀無條件捨去（`lib/frames.js`），照這兩格設 key 不會遮到看得到的畫面。`apply` 的改動清單用同一套幀數。
+報告的清單把每一處寫成要設的 key：「第 X 幀關、第 Y 幀開」。關的那一幀無條件進位、開的那一幀無條件捨去（`lib/frames.js`），照這兩格設 key 不會遮到看得到的畫面；曲線的幀數是約略值，關可以往後、開可以往前。`apply` 的改動清單用同一套幀數。
+
+同一個 slot 在 3 段以上的動畫整段都看不到、初始姿勢有附件，而且「初始姿勢關掉、在會出現的動畫第 0 幀補開」比每段各關一次少 key 時，收合成一筆（`numbers.collapse`：整段看不到幾段、在哪幾段補開）。`handKeys` 是照清單在原檔要設的 key 數（收合後）。清單裡 key 完全一樣的動畫（例如橫版、直版各一段）合成一行。同一片在「同時疊太多層」也要關的，標出來，照疊層卡的合併版改。
 
 改法 `spine-attachment-off-while-hidden`（`apply` 可自動做）：只處理 alpha 低於 `fillLayers.alphaVisible`（真的看不到）、而且持續達 `alphaHidden.minSec` 的區間。進出這個區間的那段淡入淡出是曲線（bezier）、而且前後值不同時，不自動改（這裡把曲線當直線算，算不準），寫進略過。區間開始加附件 key 設成空；alpha 開始回升的那一刻加 key 換回原本那時該顯示的附件；區間內原有的附件 key 改成空。alpha 介於 `fillLayers.alphaVisible` 和 `alphaHidden.maxAlpha` 之間的不改，留給美術決定。
 
@@ -157,9 +161,9 @@ finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fi
 
 從 .spine 原檔重新匯出，會蓋掉 `apply` 改過的 JSON。所以 `alpha-hidden`、`setup-pose-hidden` 這種可自動改的，看同一個素材（骨架、它的圖集和頁面）決定在哪裡改，寫在 `numbers.route`：
 
-- `apply-rerun`：可自動改的看不到區間超過 `alphaHidden.maxHandEdits` 處（只算一份內容，不乘語系份數），手改不實際：用 `apply`，每次從 .spine 重新匯出後都要重跑；其他要手改的照常在原檔改。
+- `apply-rerun`：照清單在原檔要設的 key 超過 `alphaHidden.maxHandEdits` 個（`handKeys`，收合後；只算一份內容，不乘語系份數），手改不實際：用 `apply`，請 RD 每次從 .spine 重新匯出後重跑；其他要手改的照常在原檔改。
 - `source`：同一個素材另有只能在原檔做、或一定要重新匯出的問題（P2 以上的 `fill-layers`、`batch-breaks`、`atlas-usage`、Spine 圖集的 `soft-downscale`，任何 `atlas-mismatch`、`missing-region`），或有曲線淡出要手改：全部在原檔一起改、只重新匯出一次，`apply` 只用來先看效果。`why` 寫是哪幾條。
-- `apply-backfill`：其他情況：先用 `apply` 改匯出的 JSON，下次開原檔時照卡上的清單補改。
+- `apply-backfill`：其他情況：先用 `apply` 改匯出的 JSON，下次開原檔時照補改清單改。`apply` 寫修正版時，在旁邊存一份同檔名的 `.changes.txt`（每一處改動和略過的），因為改完重跑健檢後卡片會消失。
 
 驗收都一樣：重新匯出後重跑健檢，這張卡消失就算改好。
 
@@ -170,7 +174,9 @@ finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fi
 - `same`（畫面不變）：`alpha-hidden`、`setup-pose-hidden`、`image-metadata`、`atlas-usage`（3.x mesh 的圖已排除）、`locale-duplicates`、左右聲道一樣的 `audio-size`。可以交給自動修正或 agent，改完逐幀比對確認。
 - `intended`（回到原本樣子）：`mesh-stripped`、`atlas-mismatch`、`missing-region`。現在顯示錯，改完跟 Spine 編輯器或原圖一樣；比對的對象是編輯器的樣子。
 - `close`（畫面幾乎一樣）：`soft-downscale`、`texture-size`、`batch-breaks`、`static-slots`、改用 `<audio>` 播放的 `audio-size`。先試，改前改後比對差多少，人看一眼。
-- `changes`（畫面會變）：`fill-layers`，以及每一處都只是淡出經過 0 的 `alpha-hidden`（要省得改 alpha）。由美術決定取捨，先確認實機真的卡再改。
+- `changes`（畫面會變）：`fill-layers`。由美術決定取捨，先確認實機真的卡再改。
+
+`alpha-hidden` 清單裡有第 0 幀就關的（從前一段動畫交叉淡化過來會直接不見）或曲線淡入淡出（幀數約略）時是 `close`；每一處都只是淡出經過 0、沒有要改的，不標。音效的字樣是「聲音不變」「聽起來幾乎一樣」。
 
 ## 報告最上面：先做這幾件
 
@@ -207,6 +213,8 @@ PNG 才檢查（JPEG、WebP 不解碼）。不是圖集頁的圖整張看；圖�
 做法：預乘 alpha 後，每 2×2 平均縮成一半，再用雙線性放大回原尺寸，跟原圖比 PSNR（RGB 與 alpha 一起，隔行隔列取樣）。只算原圖或縮放後有畫到的像素；兩邊都全透明的像素一定相同，算進去會把分數拉高。PSNR 達 `softDownscale.minPsnr` dB 的列出名稱、尺寸、PSNR。每個檔案可省的 GPU 上限（符合的面積 × `runtime.bytesPerPixel` × 3/4）達 `softDownscale.minSaveMb` 才列。一律 `note`。PSNR 高的多半是光暈、柔邊、模糊遠景；要不要縮由美術看過決定。
 
 圖集頁的預期不用上限：把符合的區塊縮一半（只有一頁的圖集、而且符合的區塊占已用面積 80% 以上時，整頁都縮一半），用 `atlas-usage` 同一套方法重新排頁面，寫出頁面會變成多大、記憶體少多少；放不進更小的頁就寫「記憶體不會少，只省下載」。Spine 圖集的建議看骨架怎麼用這些圖：只用在 mesh 附件的先不要縮（mesh 沒有 Scale）；region 附件寫要改幾個、Scale 乘 2；整組縮時寫目前的打包縮放（.atlas 的 orig ÷ region 附件尺寸，整份一致才寫）。
+
+Spine 圖集只縮幾個區塊、重新排頁面後頁面沒有變小（可省不到 `softDownscale.minSaveMb`）的不列。
 
 `--fast` 不解碼 PNG：不跑這條規則，也不檢查 `atlas-usage` 的透明邊（頁面用量照算）。
 

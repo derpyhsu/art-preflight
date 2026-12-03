@@ -295,8 +295,9 @@ assert.ok(!fast3.findings.some(function (f) { return f.rule === "soft-downscale"
 doc3.findings.forEach(function (f) { assert.ok(f.id && /^P[0-3]$/.test(f.priority) && f.outcome && f.outcome.text && Array.isArray(f.risks) && Array.isArray(f.actions), "structured fields on " + f.rule); });
 assert.strictEqual(by("texture-size", "big/huge.png").priority, "P0", "over 4096 is P0");
 assert.strictEqual(new Set(doc3.findings.map(function (f) { return f.id; })).size, doc3.findings.length, "ids unique");
-// flash is hidden by an attachment key in "play" and by alpha in "idle": the fix must key it on in idle.
-assert.ok(sp.numbers.slots[0].hiddenBy === "mixed" && sp.numbers.slots[0].alphaAnims.join() === "idle", "hiddenBy " + JSON.stringify(sp.numbers.slots[0]));
+// flash is hidden by an attachment key in "play" and by alpha in "idle". idle never shows it (alpha 0
+// the whole time), so nothing needs keying on there: only animations that show it later do.
+assert.ok(sp.numbers.slots[0].hiddenBy === "mixed" && sp.numbers.slots[0].alphaAnims.length === 0, "hiddenBy " + JSON.stringify(sp.numbers.slots[0]));
 var { apply } = require("../lib/apply");
 // Curved fades are not followed exactly, so a span that starts in one is marked and left alone.
 var { lowIntervals } = require("../lib/spine");
@@ -692,7 +693,7 @@ console.log("smoke ok");
     });
     return { skeleton: { hash: "r3" + hidden + "-" + visible, spine: "3.8.99" }, bones: [{ name: "root" }, { name: "mover", parent: "root" }].concat(opts.bones || []), slots: slots, skins: { default: skin }, animations: { go: anim } };
   };
-  put11("many/many.json", JSON.stringify(skel(60, 0)));
+  put11("many/many.json", JSON.stringify(skel(160, 0)));
   put11("some/some.json", JSON.stringify(skel(35, 0)));
   put11("both/both.json", JSON.stringify(skel(4, 8)));
   put11("one/one.json", JSON.stringify(skel(1, 0)));
@@ -706,7 +707,7 @@ console.log("smoke ok");
   var d = check(root11, { design: { w: 600, h: 600, source: "test" } });
   var one = function (rule, file) { return d.findings.filter(function (f) { return f.rule === rule && f.file === file; })[0]; };
   var many = one("alpha-hidden", "many/many.json"), some = one("alpha-hidden", "some/some.json"), both = one("alpha-hidden", "both/both.json");
-  assert.ok(many && many.numbers.slots.length === 60 && many.numbers.count === 60, "every hidden item is kept, not the first 30");
+  assert.ok(many && many.numbers.slots.length === 160 && many.numbers.count === 160, "every hidden item is kept, not the first 30");
   assert.strictEqual(many.numbers.route.kind, "apply-rerun", "more than maxHandEdits: apply, again after every export");
   assert.strictEqual(some.numbers.route.kind, "apply-backfill", "only auto items: apply, then into the project");
   assert.ok(one("fill-layers", "both/both.json") && both.numbers.route.kind === "source" && both.numbers.route.why.indexOf("fill-layers") >= 0, "work only the editor can do: everything in the project " + JSON.stringify(both && both.numbers.route));
@@ -716,16 +717,17 @@ console.log("smoke ok");
   assert.ok(big && big.numbers.bigCount === 4 && big.numbers.afterBig != null && big.numbers.afterBig < big.numbers.peakLayers - 3.5, "pieces bigger than the screen and what is left " + JSON.stringify(big && { c: big.numbers.bigCount, a: big.numbers.afterBig, p: big.numbers.peakLayers }));
   var page = require("../lib/report").html(d, { images: {} });
   assert.ok(page.indexOf("先做這幾件") >= 0 && page.indexOf("改在哪：") >= 0, "the first table and where to fix");
-  assert.ok(page.indexOf("第 0 幀關") >= 0 && page.indexOf("原檔改法清單：要改 60 處") >= 0, "the full list in frames");
+  assert.ok(page.indexOf("第 0 幀關") >= 0 && page.indexOf("原檔改法清單：要設約 160 個 key") >= 0, "the full list in frames");
   assert.ok(page.indexOf("只是淡出淡入時短暫經過 0") >= 0, "items that only pass 0 named in one line");
   assert.ok(page.indexOf("比畫面大的 4 片") >= 0, "pieces bigger than the screen named");
-  assert.ok(many.visual === "same" && big.visual === "changes" && page.indexOf("畫面不變") >= 0 && page.indexOf("畫面會變") >= 0, "what the fix does to the picture is tagged");
+  assert.ok(many.visual === "close" && big.visual === "changes" && page.indexOf("畫面幾乎一樣") >= 0 && page.indexOf("畫面會變") >= 0, "what the fix does to the picture is tagged");
   // Frames: an "off" key never before alpha drops, an "on" key never after it rises.
   var F = require("../lib/frames");
   assert.ok(F.off(0.345, 30) === 11 && F.on(0.345, 30) === 10 && F.off(1, 30) === 30 && F.on(1, 30) === 30, "off rounds up, on rounds down");
   var outR = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-r3apply-"));
   var res = require("../lib/apply").apply(root11, d, [some.id], outR);
   assert.ok(res.some(function (r) { return r.ok && (r.changes || []).some(function (c) { return /第 0 幀關掉附件/.test(c.text); }); }), "the change list is in frames " + JSON.stringify(res.map(function (r) { return [r.ok, r.reason, (r.changes || [])[0]]; })));
+  assert.ok(res.some(function (r) { return r.ok && r.notes && fs.existsSync(path.join(outR, r.notes)) && /補改清單/.test(fs.readFileSync(path.join(outR, r.notes), "utf8")); }), "the change list is kept next to the fixed file");
   fs.rmSync(outR, { recursive: true, force: true });
   fs.rmSync(root11, { recursive: true, force: true });
   console.log("round3 ok");
@@ -753,7 +755,36 @@ console.log("smoke ok");
   var auOld = au.filter(function (f) { return f.file === "old/m.png"; })[0], auNew = au.filter(function (f) { return f.file === "new/m.png"; })[0];
   assert.ok(auOld && (auOld.numbers.meshRegions || []).indexOf("b") >= 0 && !(auNew && auNew.numbers.meshRegions), "repacking a page names the 3.x mesh pictures " + JSON.stringify(au.map(function (f) { return [f.file, f.numbers.meshRegions]; })));
   var page = require("../lib/report").html(d, { images: {} });
-  assert.ok(page.indexOf("用在 mesh 附件，不能裁") >= 0 && page.indexOf("mesh 的圖裁過透明邊") >= 0, "the advice and the rule are named");
+  assert.ok(page.indexOf("用在 mesh 附件，不能被裁") >= 0 && page.indexOf("mesh 的圖裁過透明邊") >= 0, "the advice and the rule are named");
   fs.rmSync(root12, { recursive: true, force: true });
   console.log("round4 ok");
+})();
+
+// --- Round five: a slot hidden in many animations folded to fewer keys; a piece bigger than the
+// screen and hidden by alpha in the same animation gets one set of keys.
+(function () {
+  var root13 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-r5-"));
+  var put13 = function (rel, s) { var f = path.join(root13, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
+  var sq = function () { return { width: 300, height: 300 }; };
+  var hide = { color: [{ time: 0, color: "ffffff00" }, { time: 1, color: "ffffff00" }] };
+  var mv = { mover: { translate: [{ x: 0 }, { time: 1, x: 10 }] } };
+  // "c" is hidden the whole time in a1..a4 and shown in a5.
+  put13("fold/fold.json", JSON.stringify({ skeleton: { hash: "fold", spine: "3.8.99" }, bones: [{ name: "root" }, { name: "mover", parent: "root" }],
+    slots: [{ name: "c", bone: "root", attachment: "i_c" }], skins: { default: { c: { i_c: sq() } } },
+    animations: { a1: { bones: mv, slots: { c: hide } }, a2: { bones: mv, slots: { c: hide } }, a3: { bones: mv, slots: { c: hide } }, a4: { bones: mv, slots: { c: hide } }, a5: { bones: mv } } }));
+  // b1..b3 are 900x900 on a 600x600 screen; b1 turns invisible at 0.5 s.
+  var names = ["b1", "b2", "b3"], skin = {};
+  names.forEach(function (n) { skin[n] = {}; skin[n]["i_" + n] = sq(); });
+  put13("merge/merge.json", JSON.stringify({ skeleton: { hash: "merge", spine: "3.8.99" }, bones: [{ name: "root" }, { name: "huge", parent: "root", scaleX: 3, scaleY: 3 }, { name: "mover", parent: "root" }],
+    slots: names.map(function (n) { return { name: n, bone: "huge", attachment: "i_" + n }; }), skins: { default: skin },
+    animations: { go: { bones: mv, slots: { b1: { color: [{ time: 0, color: "ffffffff", curve: "stepped" }, { time: 0.5, color: "ffffff00" }, { time: 1, color: "ffffff00" }] } } } } }));
+  var d = check(root13, { design: { w: 600, h: 600, source: "test" } });
+  var ah = d.findings.filter(function (f) { return f.rule === "alpha-hidden" && f.file === "fold/fold.json"; })[0];
+  assert.ok(ah && ah.numbers.collapse.length === 1 && ah.numbers.collapse[0].slot === "c" && ah.numbers.collapse[0].keyOnIn.join() === "a5" && ah.numbers.handKeys === 2,
+    "hidden in four animations, shown in one: setup off and one key on " + JSON.stringify(ah && { c: ah.numbers.collapse, k: ah.numbers.handKeys }));
+  var page = require("../lib/report").html(d, { images: {} });
+  assert.ok(page.indexOf("多段動畫整段都看不到") >= 0, "folded slots listed");
+  assert.ok(page.indexOf("已跟「用透明度藏圖」同一片的 key 合併") >= 0 && page.indexOf("只剩不到 0.3 秒看得到") >= 0, "one set of keys for a piece both cards key " + (page.match(/比畫面大的[^。]*。/) || [""])[0]);
+  fs.rmSync(root13, { recursive: true, force: true });
+  console.log("round5 ok");
 })();
