@@ -299,6 +299,11 @@
             },
             "description": "Ids of findings on the same asset; their numbers must not be added up."
           },
+          "visual": {
+            "type": "string",
+            "enum": ["same", "intended", "close", "changes"],
+            "description": "What the suggested fix does to the picture: same (nothing visible changes), intended (it shows wrong now; after the fix it looks as in the editor), close (nearly the same; compare before and after), changes (the artist decides what to give up)."
+          },
           "group": {
             "type": "string",
             "description": "The asset key the report groups by (skeleton with its atlas and pages, or one file)."

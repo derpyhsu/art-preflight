@@ -163,6 +163,15 @@ finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fi
 
 驗收都一樣：重新匯出後重跑健檢，這張卡消失就算改好。
 
+## 改完畫面會怎樣（visual）
+
+每條 finding 寫建議的改法會讓畫面怎樣（`visual`），給人排工，也給 agent 判斷能不能直接做：
+
+- `same`（畫面不變）：`alpha-hidden`、`setup-pose-hidden`、`image-metadata`、`atlas-usage`（3.x mesh 的圖已排除）、`locale-duplicates`、左右聲道一樣的 `audio-size`。可以交給自動修正或 agent，改完逐幀比對確認。
+- `intended`（回到原本樣子）：`mesh-stripped`、`atlas-mismatch`、`missing-region`。現在顯示錯，改完跟 Spine 編輯器或原圖一樣；比對的對象是編輯器的樣子。
+- `close`（畫面幾乎一樣）：`soft-downscale`、`texture-size`、`batch-breaks`、`static-slots`、改用 `<audio>` 播放的 `audio-size`。先試，改前改後比對差多少，人看一眼。
+- `changes`（畫面會變）：`fill-layers`，以及每一處都只是淡出經過 0 的 `alpha-hidden`（要省得改 alpha）。由美術決定取捨，先確認實機真的卡再改。
+
 ## 報告最上面：先做這幾件
 
 一個素材一行，同一個素材的問題寫在同一行（一起改、只重新匯出一次）。圖會顯示錯的（P0 的 `atlas-mismatch`、`missing-region`）固定放最上面，不占名額；其他照卡片的排序（等級，同級照影響）列前 5 個 P2 以上的素材。欄位：素材、範圍（路徑前兩層，語系合併的加 `*`）、等級、要做的事（每條問題一句，含數字）、改在哪（見上）、份數（幾個語系、幾種內容）。

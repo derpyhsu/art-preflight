@@ -719,6 +719,7 @@ console.log("smoke ok");
   assert.ok(page.indexOf("第 0 幀關") >= 0 && page.indexOf("原檔改法清單：要改 60 處") >= 0, "the full list in frames");
   assert.ok(page.indexOf("只是淡出淡入時短暫經過 0") >= 0, "items that only pass 0 named in one line");
   assert.ok(page.indexOf("比畫面大的 4 片") >= 0, "pieces bigger than the screen named");
+  assert.ok(many.visual === "same" && big.visual === "changes" && page.indexOf("畫面不變") >= 0 && page.indexOf("畫面會變") >= 0, "what the fix does to the picture is tagged");
   // Frames: an "off" key never before alpha drops, an "on" key never after it rises.
   var F = require("../lib/frames");
   assert.ok(F.off(0.345, 30) === 11 && F.on(0.345, 30) === 10 && F.off(1, 30) === 30 && F.on(1, 30) === 30, "off rounds up, on rounds down");
