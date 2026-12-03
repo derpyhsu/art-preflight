@@ -78,6 +78,10 @@
 
 骨架配得到圖集時（同資料夾同檔名的 `.atlas`，否則同資料夾唯一的 `.atlas`），每個 skin 裡的 region、mesh、linkedmesh 附件，用 `path`（沒有就用附件名）到 .atlas 的區塊名稱找；找不到的列成一條 `high`（P0）：執行階段找不到區塊會直接報錯，整個骨架讀不出來。圖集是猜的（同資料夾唯一的那個）而且不重複的圖名有一半以上都找不到時，當成配錯圖集，不列。Spine 4.1 的序列（`sequence`）附件不檢查。
 
+## mesh-stripped
+
+骨架 JSON 是 3.x（`skeleton.spine` 的主版本號小於 4）、而且配得到圖集時，mesh 和 linked mesh 附件用到的圖，在 .atlas 裡原尺寸（`orig`）比打包尺寸大（打包時裁過透明邊）的，每個骨架列一條。mesh 的 UV 是照整張原圖算的；3.x 的執行程式只把 UV 對到裁過的那一塊、不看偏移量，圖會被拉伸、偏移（4.0 起的執行程式會還原）。region 附件照原尺寸和偏移量還原，不受影響。差多少 = 被裁掉的寬或高 ÷ 原尺寸，取大的（`numbers.maxShare`）；差 5% 以上是 `high`（P1），以下 `note`（P2）。改法是這幾張圖不裁透明邊、整組重新匯出。執行程式的版本是從 JSON 推斷的，遊戲用改過的執行程式就不一定。
+
 ## atlas-usage
 
 讀這些圖集格式（`lib/atlas.js`、`lib/sheets.js`），都換成同一種「頁面 + 區塊」資料：
@@ -98,7 +102,7 @@
 - 用量 = 各區塊寬 × 高的總和 ÷ 頁面面積。旋轉過的區塊照實際占用的面積算。
 - 頁面面積達 `atlasUsage.minPagePx`、用量低於 `atlasUsage.minUsed` 時，試著把長邊減半（可重複）：每個區塊（可旋轉）放得進、而且區塊總面積不超過新頁面的 `atlasUsage.packEfficiency`，就算放得下。放得進的最小頁面比原頁面少 `atlasUsage.minSaveMb` 以上才列出：原尺寸、新尺寸、用量、少多少記憶體。放不進更小的頁面時不列，因為只重新排版省不到。
 
-PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.trimMinMb` 的頁面不列）：解碼該頁，找出每個區塊內 alpha 不為 0 的範圍。透明部分占區塊面積達 `atlasUsage.trimShare`，而且區塊面積達 `atlasUsage.minRegionPx` 的區塊，每頁合成一條 finding：區塊數、合計約占頁面多少，以及透明部分最多的幾個區塊的名稱、原尺寸、實際內容尺寸。JPEG 頁面沒有 alpha，跳過這一項；WebP 頁面目前不解碼，也跳過。交錯（interlaced）的 PNG 不解碼，寫進 `unreadable`。
+PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.trimMinMb` 的頁面不列）：解碼該頁，找出每個區塊內 alpha 不為 0 的範圍。透明部分占區塊面積達 `atlasUsage.trimShare`，而且區塊面積達 `atlasUsage.minRegionPx` 的區塊，每頁合成一條 finding：區塊數、合計約占頁面多少，以及透明部分最多的幾個區塊的名稱、原尺寸、實際內容尺寸。3.x 骨架的 mesh 在用的區塊不能裁（見 `mesh-stripped`）：從透明邊的清單和可省量拿掉，寫在 `numbers.meshRegions`；拿掉後可省的不到 `atlasUsage.trimMinMb` 就不列。排進更小頁面的那種，頁面上有這種區塊時也寫 `numbers.meshRegions`，建議裡註明這幾張不能裁。JPEG 頁面沒有 alpha，跳過這一項；WebP 頁面目前不解碼，也跳過。交錯（interlaced）的 PNG 不解碼，寫進 `unreadable`。
 
 ## fill-layers（估算）
 

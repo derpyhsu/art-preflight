@@ -90,6 +90,7 @@
               "texture-size",
               "atlas-mismatch",
               "missing-region",
+              "mesh-stripped",
               "atlas-usage",
               "soft-downscale",
               "locale-duplicates",

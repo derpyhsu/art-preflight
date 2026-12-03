@@ -729,3 +729,30 @@ console.log("smoke ok");
   fs.rmSync(root11, { recursive: true, force: true });
   console.log("round3 ok");
 })();
+
+// --- Meshes on stripped pictures: a 3.x runtime stretches them; trimming advice leaves them out.
+(function () {
+  var root12 = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-r4-"));
+  var put12 = function (rel, s) { var f = path.join(root12, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
+  var mesh = { type: "mesh", uvs: [0, 0, 1, 0, 1, 1, 0, 1], triangles: [0, 1, 2, 2, 3, 0], hull: 4, width: 300, height: 300, vertices: [-150, -150, 150, -150, 150, 150, -150, 150] };
+  var skel = function (ver) {
+    return JSON.stringify({ skeleton: { hash: "m" + ver, spine: ver }, bones: [{ name: "root" }],
+      slots: [{ name: "s1", bone: "root", attachment: "a" }, { name: "s2", bone: "root", attachment: "b" }],
+      skins: { default: { s1: { a: { width: 300, height: 300 } }, s2: { b: mesh } } }, animations: { go: { bones: { root: { translate: [{ x: 0 }, { time: 1, x: 10 }] } } } } });
+  };
+  var atlasText = function (page) { return "\n" + page + "\nsize: 1024,1024\nformat: RGBA8888\nfilter: Linear,Linear\nrepeat: none\n" +
+    "a\n  rotate: false\n  xy: 0, 0\n  size: 300, 300\n  orig: 300, 300\n  offset: 0, 0\n  index: -1\n" +
+    "b\n  rotate: false\n  xy: 300, 0\n  size: 280, 280\n  orig: 300, 300\n  offset: 10, 10\n  index: -1\n"; };
+  put12("old/m.json", skel("3.8.99")); put12("old/m.atlas", atlasText("m.png")); put12("old/m.png", png(1024, 1024));
+  put12("new/m.json", skel("4.0.64")); put12("new/m.atlas", atlasText("m.png")); put12("new/m.png", png(1024, 1024));
+  var d = check(root12, { design: { w: 600, h: 600, source: "test" } });
+  var ms = d.findings.filter(function (f) { return f.rule === "mesh-stripped"; });
+  assert.ok(ms.length === 1 && ms[0].file === "old/m.json" && ms[0].priority === "P1" && ms[0].numbers.items[0].slot === "s2", "a 3.x mesh on a stripped picture, not a region, not 4.x " + JSON.stringify(ms.map(function (f) { return [f.file, f.priority, f.numbers.maxShare]; })));
+  var au = d.findings.filter(function (f) { return f.rule === "atlas-usage" && f.numbers.used != null; });
+  var auOld = au.filter(function (f) { return f.file === "old/m.png"; })[0], auNew = au.filter(function (f) { return f.file === "new/m.png"; })[0];
+  assert.ok(auOld && (auOld.numbers.meshRegions || []).indexOf("b") >= 0 && !(auNew && auNew.numbers.meshRegions), "repacking a page names the 3.x mesh pictures " + JSON.stringify(au.map(function (f) { return [f.file, f.numbers.meshRegions]; })));
+  var page = require("../lib/report").html(d, { images: {} });
+  assert.ok(page.indexOf("用在 mesh 附件，不能裁") >= 0 && page.indexOf("mesh 的圖裁過透明邊") >= 0, "the advice and the rule are named");
+  fs.rmSync(root12, { recursive: true, force: true });
+  console.log("round4 ok");
+})();
