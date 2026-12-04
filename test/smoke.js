@@ -200,6 +200,8 @@ assert.strictEqual(fl.numbers.glowLayers, 1, "additive layers");
 // Reference phone: 4 layers a frame at 60 fps, background 1; 3.75 drawn at the peak -> 60 x 4 / 4.75.
 assert.ok(fl.numbers.refFps && fl.numbers.refFps.fps === 51 && fl.numbers.refFps.drawn === 3.75 && fl.numbers.refFps.budget === 3, "fill-layers refFps " + JSON.stringify(fl.numbers.refFps));
 assert.ok(fl.numbers.refFps.slowSec > 0, "time under 60 fps");
+assert.ok(fl.numbers.refFps.used === 4.75 && fl.numbers.refFps.fpsBig === 60 && fl.numbers.refFps.needLayers === 0, "s5 off: 2.75 layers, back to 60 " + JSON.stringify(fl.numbers.refFps));
+doc2.findings.filter(function (f) { return f.rule === "alpha-hidden" && f.file === fl.file; }).forEach(function (f) { assert.deepStrictEqual(f.numbers.refFps, fl.numbers.refFps, "one frame-rate line per skeleton"); });
 var none = check(root2, {});
 assert.ok(!none.findings.some(function (f) { return f.rule === "fill-layers"; }) && none.summary.some(function (s) { return /--design/.test(s); }), "no design, no guess");
 fs.rmSync(root2, { recursive: true, force: true });

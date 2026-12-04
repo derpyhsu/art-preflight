@@ -145,13 +145,27 @@ PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.tri
 
 ## 基準手機的 fps
 
-`fill-layers`、`alpha-hidden` 每張卡最上面寫基準手機在那一刻的 fps，所有遊戲用同一個基準（`thresholds.fps`）：每格能塗 `layersAt60` 層全螢幕、剛好 `hz` fps，背景占 `baseLayers` 層。
+`fill-layers`、`alpha-hidden` 每張卡最上面寫基準手機的 fps，所有遊戲用同一個基準（`thresholds.fps`）：一格能塗 `layersAt60` 層全螢幕、剛好 `hz` fps，背景占 `baseLayers` 層。
 
-fps = hz × layersAt60 ÷（baseLayers + 同一刻在塗的層數），最多 hz，四捨五入成整數。在塗的層數 = 看得到的層數 + 看不到卻還在塗的層數（alpha 低於 `fillLayers.alphaVisible`、附件還掛著），同一段動畫、同一個取樣點，不跨動畫、不跨時間相加。預設 `layersAt60` 4、`baseLayers` 1，所以同一刻在塗 3 層以內是 hz，跟 `fillLayers.high`（P0 的線）同一條。
+fps = hz × layersAt60 ÷（baseLayers + 同一刻在塗的層數），最多 hz，四捨五入成整數。在塗的層數 = 看得到的層數 + 看不到卻還在塗的層數（alpha 低於 `fillLayers.alphaVisible`、附件還掛著），同一段動畫、同一個取樣點，不跨動畫、不跨時間相加。預設 `layersAt60` 4、`baseLayers` 1，所以骨架同一刻在塗 3 層以內是 hz，跟 `fillLayers.high`（P0 的線）同一條。
 
-- `fill-layers` 的 `numbers.refFps`：`fps` 是峰值那一刻（`peakLayers` + `hiddenAtPeak`），`drawn` 是那一刻在塗的層數，`slowSec` 是這段動畫在塗超過 `layersAt60 − baseLayers` 層的秒數（低於 hz 的時間），`fpsAfterBig` 是只關掉比畫面大的片之後這段動畫最低的 fps（`afterBig` 那一刻，含那一刻看不到卻還在塗的），`budget` 是回到 hz 的層數上限。
-- `alpha-hidden` 的 `numbers.refFps`：關掉列出的 slot（落在看不到的區間內的）回升最多的那一刻（`anim`、`t`）。`fps` 是那一刻全部在塗的，`fpsAfter` 是扣掉關掉的之後，`offLayers` 是關掉幾層。一處都關不了（只有 `dip`、`faint`）時改用列出的全部 slot 算，標 `changesLook`：要先把 alpha 改成 0 才能關。
-- 報告：卡片最上面一行寫 fps（「動畫「X」第 t 秒：基準手機 a fps → 關掉後 b fps」），原本的問題敘述改小字；節頭先寫一句白話的影響和基準的定義，原理、怎麼算、何時列出、看不到的收進「原理、怎麼算」；先做這幾件多一欄「最低 fps」（該素材各卡 `fps` 的最小值）；同一級裡依 fps 排：`fill-layers` 依掉多少，`alpha-hidden` 依回升多少。摘要多一句：幾個骨架會掉到 hz 以下、最低多少、幾個只要關掉看不到的圖就能回升。
+一個骨架只有一條 fps（`numbers.refFps`，同一個骨架的 `fill-layers`、`alpha-hidden` 兩條相同）。每段動畫的每個取樣點各算三種，各取最差的一點：
+
+- `fps`：現在。`anim`、`t` 是最低的那一點，`drawn` 是那一點在塗幾層，`used` 再加上背景，`slowSec` 是那段動畫在塗超過 `budget`（layersAt60 − baseLayers）層的秒數。
+- `fpsHidden`：把列出的 `alpha-hidden` slot 在看不到的區間關掉（畫面幾乎一樣）。一處都關不了時是 null。
+- `fpsBig`：再把比畫面大的片也關掉（每片 1 層）。沒有比畫面大的片時是 null。
+- `fpsAlpha0`：一處都關不了（只有 `dip`、`faint`）時，把列出的全部關掉；要先把 alpha 改成 0，會改變觀感。
+- `needLayers`：上面做完之後，最差的一點還超過 `budget` 幾層。
+- `gainAt`：關掉看不到的圖回升最多的那一點（`anim`、`t`、`fps`、`fpsHidden`）；`hidAnim` 是關掉後最低的那一點在哪段動畫。
+
+報告：
+
+- 卡片最上面一行（`fill-layers`）：「最低 a fps（動畫、第幾秒，低於 hz 約幾秒）；先關掉看不到的圖 → b fps；再關掉比畫面大的片 → c fps；回到 hz 還要再少約 n 層」，沒有的段落省略；不掉幀的寫「hz fps：最重的一刻用掉 used／layersAt60 層，再多幾層就會掉」。
+- 卡片最上面一行（`alpha-hidden`）：「現在最低 a fps（…）；關掉看不到的圖：動畫「X」第 t 秒 c → d fps；整個骨架最低變 b fps（動畫「Y」，是看得到的疊層，見「同時疊太多層」）」，b 到 hz 時寫「整個骨架都回到 hz fps」；只能先改 alpha 的寫「照現在不用改；要省的話…a → b fps」；不影響 fps 的照實寫。
+- 原本的問題敘述改小字；節頭先寫一句白話的影響和基準的定義，原理、怎麼算、何時列出、看不到的收進「原理、怎麼算」。
+- 先做這幾件多一欄「最低 fps」（`refFps.fps`，沒有的寫 —）；要做的事寫成 fps：「疊層：關掉比畫面大的片 → c fps，回到 60 還要少約 n 層」「藏圖：關掉看不到的圖 → b fps」。
+- 同一級裡依 fps 排：`fill-layers` 依掉多少（hz − fps），`alpha-hidden` 依關掉後回升多少。
+- 摘要多一句：幾個骨架會掉到 hz 以下、最低多少、幾個只要把看不到的圖關掉就會回升（幾個直接回到 hz），舉回升最多的一個。
 - 等級還是照層數（`fillLayers.high`、`fillLayers.list`）定，fps 只用來寫影響和同級排序。
 
 ## alpha-hidden（估算）
