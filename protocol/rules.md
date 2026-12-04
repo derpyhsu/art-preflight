@@ -28,7 +28,7 @@
 - `risks`：通用的風險代碼（例如 `code-may-control`、`changes-mix`、`moves-path`）。報告只在卡片上寫會改變改法的那幾個（`lib/catalog.js` 的 `RISKS`）；其他代碼留給 agent 讀。引擎 adapter 的 `riskNotes` 寫在 findings.json。
 - `actions`：可用的改法，`auto` 表示 `apply` 能自動做，`safety` 是 `lossless`、`art-review`（要看過畫面）或 `rd-confirm`（要先問 RD）。
 - `owner`：通常由誰改（美術、RD、音效）。報告不依職能分開。
-- `images`：報告要顯示的原圖：輸入資料夾裡的檔案路徑和尺寸；Spine 的貼圖另帶 `crop`（在圖集頁上的位置，`rotate` 表示圖集裡轉了 90 度存放）；`marks` 是要框起來的區塊。圖集頁的實際尺寸跟 `.atlas` 記錄的不同時（`.atlas` 可能是舊的），不裁圖，也不檢查那頁的透明邊和縮半，寫進 `unreadable`。
+- `images`：報告要顯示的原圖：輸入資料夾裡的檔案路徑和尺寸；Spine 的貼圖另帶 `crop`（在圖集頁上的位置，`rotate` 表示圖集裡轉了 90 度存放）；`marks` 是要框起來的區塊。圖集頁的實際尺寸跟 `.atlas` 記錄的不同時（`.atlas` 可能是舊的），不裁圖，也不檢查那頁的透明邊和縮半，寫進 `unreadable`。報告卡片左邊放的是縮圖：只取 `crop` 那一塊（沒有 `crop` 取整張），長邊最多 200 px、維持比例，存成無損壓縮最小的 PNG，放在報告旁的 `images/`；不是 PNG 的（例如 JPEG）才整個檔案複製過去。不提供滑鼠移上去放大。
 
 文件層級另帶 `thresholds`（這次用的門檻）與 `runtime`（換算用的假設）。
 

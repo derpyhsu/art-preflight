@@ -357,6 +357,23 @@ assert.ok(Math.abs(stbg.numbers.overlapPx - 2 * 300 * 295) / (2 * 300 * 295) < 0
   var urls = (page.match(/url\(&quot;images\/[^&]+&quot;\)/g) || []).map(function (u) { return decodeURIComponent(u.slice(10, -7)); });
   assert.ok(urls.length > 0, "report shows pictures");
   urls.forEach(function (u) { assert.ok(fs.existsSync(path.join(outR, u)), "picture copied: " + u); });
+  // Each picture is its own thumbnail: just the crop, long side at most 200 px, no hover copy.
+  var { decodeRGBA } = require("../lib/png");
+  // (These test PNGs hold only a few rows and cannot be decoded: their files are copied whole.)
+  urls.forEach(function (u) { if (!/^images\/[0-9a-f]{16}\.png$/.test(u)) return assert.ok(!decodeRGBA(fs.readFileSync(path.join(outR, u))), "only an undecodable file is copied whole: " + u); var im = decodeRGBA(fs.readFileSync(path.join(outR, u))); assert.ok(im && Math.max(im.w, im.h) <= 200, "thumbnail at most 200 px: " + u); });
+  assert.ok(!/class="pv" tabindex/.test(page) && !/\.pv:hover/.test(page), "card pictures do not enlarge on hover");
+  (function () {
+    var { thumb, encodeRGBA } = require("../lib/thumb");
+    // 400x100, left half opaque red, right half transparent: the crop of the left half comes out
+    // 200x100 red; the whole picture 200x50.
+    var W = 400, H = 100, px = new Uint8Array(W * H * 4);
+    for (var y = 0; y < H; y += 1) for (var x = 0; x < 200; x += 1) { var i = (y * W + x) * 4; px[i] = 255; px[i + 3] = 255; }
+    var src = encodeRGBA(W, H, px);
+    var t = thumb(src, { x: 0, y: 0, w: 200, h: 100 }, 200), whole = thumb(src, null, 200);
+    var a = decodeRGBA(t.buf), b = decodeRGBA(whole.buf);
+    assert.ok(a.w === 200 && a.h === 100 && a.rgba[0] === 255 && a.rgba[3] === 255 && a.rgba[(100 * 200 - 1) * 4 + 3] === 255, "crop thumbnail keeps the crop at its size");
+    assert.ok(b.w === 200 && b.h === 50 && b.rgba[3] === 255 && b.rgba[199 * 4 + 3] === 0, "whole picture scaled to a 200 px long side");
+  })();
   assert.ok(doc3.findings.filter(function (f) { return f.rule === "alpha-hidden" && f.file === "spine/fx.json"; })[0].images[0].crop, "Spine card crops its texture from the atlas page");
   fs.rmSync(outR, { recursive: true, force: true });
 })();

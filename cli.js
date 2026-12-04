@@ -8,8 +8,8 @@
 //                       [--creator <exe>] [--browser <exe>] [--reuse-build] [--work <dir>]
 //     Before | after stills and a video for the P0 cards that turn slots off, played on a web build
 //     of a copy of the project (Cocos Creator 3.x); writes captures/ next to findings.json.
-// Writes out/<utc>-<slug>/findings.json, report.html and images/ (copies of the pictures the report
-// shows); fix also writes fixed/. Never writes into the input folder.
+// Writes out/<utc>-<slug>/findings.json, report.html and images/ (thumbnails of the pictures the
+// report shows); fix also writes fixed/. Never writes into the input folder.
 "use strict";
 var fs = require("fs");
 var path = require("path");
