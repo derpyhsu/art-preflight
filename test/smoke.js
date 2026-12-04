@@ -426,8 +426,18 @@ assert.ok(d6.input.kind === "cocos-2x" && d6.design && d6.design.w === 1280, "su
     { __type__: "cc.Node", _name: "free", _parent: { __id__: 1 }, _lpos: V(0, 0), _lscale: V(1.5, 1.5), _components: [{ __id__: 8 }] },
     { __type__: "sp.Skeleton", node: { __id__: 7 }, _enabled: true, _skeletonData: { __uuid__: "u-free" } }
   ]));
+  // A scene: the scene node's saved scale (an editor zoom) does not count; the Canvas child's does.
+  put4("g3/assets/fx/s.json", JSON.stringify(sk)); put4("g3/assets/fx/s.json.meta", JSON.stringify({ uuid: "u-s" }));
+  put4("g3/assets/main.scene", JSON.stringify([
+    { __type__: "cc.SceneAsset" },
+    { __type__: "cc.Scene", _name: "", _parent: null, _lpos: V(0, 0), _lscale: V(0.25, 0.25), _components: [] },
+    { __type__: "cc.Node", _name: "Canvas", _parent: { __id__: 1 }, _lpos: V(0, 0), _lscale: V(1, 1), _components: [] },
+    { __type__: "cc.Node", _name: "fx", _parent: { __id__: 2 }, _lpos: V(0, 0), _lscale: V(1.5, 1.5), _components: [{ __id__: 4 }] },
+    { __type__: "sp.Skeleton", node: { __id__: 3 }, _enabled: true, _skeletonData: { __uuid__: "u-s" } }
+  ]));
   var eng = require("../lib/engines").detect(path.join(root4, "g3", "assets"));
   var pm = eng.placement("fx/m.json"), pf = eng.placement("fx/free.json");
+  assert.ok(Math.abs(eng.placement("fx/s.json").scale - 2.25) < 1e-9, "the scene node's scale is left out");
   assert.ok(pm && pm.scale === 4 && pm.clip && pm.clip.w === 200 && pm.clip.h === 200, "mask size on screen from the prefab");
   assert.deepStrictEqual(pm.clip.rect, { x0: -100, y0: -50, x1: 0, y1: 50 }, "mask in skeleton units");
   assert.ok(pf && pf.clip === null && Math.abs(pf.scale - 2.25) < 1e-9, "scale without a mask");
