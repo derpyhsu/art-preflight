@@ -384,6 +384,40 @@ assert.strictEqual(d5.input.files.images, 2, "Cocos root folders skipped, assets
 assert.ok(d5.design && d5.design.w === 1280 && d5.design.h === 720, "design from Canvas");
 var d6 = check(path.join(root4, "game", "assets", "local"), {});
 assert.ok(d6.input.kind === "cocos-2x" && d6.design && d6.design.w === 1280, "subfolder finds its project");
+// Cocos 3.x placement: a 100x100 mask at scale 2 with the skeleton 50 to its right. In skeleton
+// units the mask is x -100..0, y -50..50; a 100x100 piece at the origin keeps its left half,
+// 5000 units, times the scale on screen (4) = 20000 px.
+(function () {
+  put4("g3/settings/v2/packages/project.json", JSON.stringify({ general: { designResolution: { width: 600, height: 600 } } }));
+  var sk = { skeleton: { spine: "3.8.99" }, bones: [{ name: "root" }], slots: [{ name: "a", bone: "root", attachment: "a" }], skins: { default: { a: { a: { width: 100, height: 100 } } } }, animations: { idle: {} } };
+  put4("g3/assets/fx/m.json", JSON.stringify(sk)); put4("g3/assets/fx/m.json.meta", JSON.stringify({ uuid: "u-m" }));
+  put4("g3/assets/fx/free.json", JSON.stringify(Object.assign({}, sk, { skins: { default: { a: { a: { width: 90, height: 90 } } } } }))); put4("g3/assets/fx/free.json.meta", JSON.stringify({ uuid: "u-free" }));
+  var V = function (x, y) { return { __type__: "cc.Vec3", x: x, y: y, z: 1 }; };
+  put4("g3/assets/p/view.prefab", JSON.stringify([
+    { __type__: "cc.Prefab" },
+    { __type__: "cc.Node", _name: "root", _parent: null, _lpos: V(0, 0), _lscale: V(1, 1), _components: [] },
+    { __type__: "cc.Node", _name: "Mask", _parent: { __id__: 1 }, _lpos: V(30, 0), _lscale: V(2, 2), _components: [{ __id__: 4 }, { __id__: 5 }] },
+    { __type__: "cc.Node", _name: "fx", _parent: { __id__: 2 }, _lpos: V(50, 0), _lscale: V(1, 1), _components: [{ __id__: 6 }] },
+    { __type__: "cc.UITransform", node: { __id__: 2 }, _contentSize: { width: 100, height: 100 } },
+    { __type__: "cc.Mask", node: { __id__: 2 }, _enabled: true, _type: 0, _inverted: false },
+    { __type__: "sp.Skeleton", node: { __id__: 3 }, _enabled: true, _skeletonData: { __uuid__: "u-m" } },
+    { __type__: "cc.Node", _name: "free", _parent: { __id__: 1 }, _lpos: V(0, 0), _lscale: V(1.5, 1.5), _components: [{ __id__: 8 }] },
+    { __type__: "sp.Skeleton", node: { __id__: 7 }, _enabled: true, _skeletonData: { __uuid__: "u-free" } }
+  ]));
+  var eng = require("../lib/engines").detect(path.join(root4, "g3", "assets"));
+  var pm = eng.placement("fx/m.json"), pf = eng.placement("fx/free.json");
+  assert.ok(pm && pm.scale === 4 && pm.clip && pm.clip.w === 200 && pm.clip.h === 200, "mask size on screen from the prefab");
+  assert.deepStrictEqual(pm.clip.rect, { x0: -100, y0: -50, x1: 0, y1: 50 }, "mask in skeleton units");
+  assert.ok(pf && pf.clip === null && Math.abs(pf.scale - 2.25) < 1e-9, "scale without a mask");
+  assert.strictEqual(eng.placement("fx/none.json"), null, "no meta, no placement");
+  var { analyze } = require("../lib/spine");
+  var base = { sampleSec: 0.1, alphaVisible: 0.01, alphaHide: 0.05, designArea: 360000 };
+  var a1 = analyze(sk, Object.assign({ areaScale: pm.scale, clipRect: pm.clip.rect }, base));
+  assert.ok(Math.abs(a1.setup.vis[0].area - 20000) < 1e-6 && Math.abs(a1.setup.vis[0].raw - 40000) < 1e-6, "only the part inside the mask counts; raw keeps the whole piece");
+  var d7 = check(path.join(root4, "g3", "assets"), { thresholds: T3 });
+  var fl = d7.findings.filter(function (f) { return f.numbers && f.numbers.placement; });
+  fl.forEach(function (f) { assert.ok(f.file === "fx/m.json" || f.file === "fx/free.json", "placement only on placed skeletons"); });
+})();
 fs.rmSync(root4, { recursive: true, force: true });
 fs.rmSync(root3Keep, { recursive: true, force: true });
 // --- Whitespace stripped in the atlas, clipping, half-scale PSNR, a page shared by two atlases.

@@ -151,10 +151,12 @@ PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.tri
 
 - `sheets`：最重的一點全部在畫的張數；`seen`、`hidden` 是其中看得到、看不到的；`anim`、`t` 是那一點；`overSec` 是那段動畫超過 `high`（= `fillLayers.high`）張的秒數。
 - `afterHidden`：把列出的 `alpha-hidden` slot 在看不到的區間關掉（畫面幾乎一樣）之後，最重的一點幾張；`hidAnim` 是那一點在哪段動畫。一處都關不了時是 null。
-- `afterBig`：再把比畫面大的片也關掉（每片 1 張）之後。沒有比畫面大的片時是 null。
+- `afterBig`：再把比畫面大的片也關掉（每片最多 1 張，在遮罩裡的照遮罩內的面積）之後。沒有比畫面大的片時是 null。
 - `need`：上面做完之後，最重的一點還超過 `high` 幾張。
 - `gainAt`：關掉看不到的圖少最多的那一點（`anim`、`t`、`sheets`、`seen`、`hidden`、`after`）。
 - `afterAlpha0`、`alpha0At`：一處都關不了（只有 `dip`、`faint`）時，把列出的全部關掉；要先把 alpha 改成 0，觀感會變。
+
+骨架放在哪裡由引擎 adapter 讀（`numbers.placement`，Cocos 2.x、3.x）：找出專案裡所有 prefab、場景中用到這個骨架檔的 `sp.Skeleton`（用 `.meta` 的 uuid 對），把節點到根的縮放乘起來，面積照縮放算；上層最近的 Mask（矩形、橢圓、圖片模板；反向和 graphics 不算）換算成骨架座標的矩形，每片只算三角形在矩形裡的部分。中間有節點旋轉、或節點是嵌進來的 prefab（位置存在覆寫裡）時不算遮罩。用到好幾處時取上限：縮放取最大；每一處都有遮罩才算遮罩，矩形取全部的外框。只看直接放骨架的那個檔案，那個 prefab 再被放進別的 prefab 或場景時的縮放、遮罩不跟。找不到的照骨架原尺寸算。內容完全相同的骨架只算第一份的位置。
 
 報告：
 
