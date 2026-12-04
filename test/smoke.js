@@ -362,6 +362,11 @@ assert.ok(Math.abs(stbg.numbers.overlapPx - 2 * 300 * 295) / (2 * 300 * 295) < 0
   // (These test PNGs hold only a few rows and cannot be decoded: their files are copied whole.)
   urls.forEach(function (u) { if (!/^images\/[0-9a-f]{16}\.png$/.test(u)) return assert.ok(!decodeRGBA(fs.readFileSync(path.join(outR, u))), "only an undecodable file is copied whole: " + u); var im = decodeRGBA(fs.readFileSync(path.join(outR, u))); assert.ok(im && Math.max(im.w, im.h) <= 200, "thumbnail at most 200 px: " + u); });
   assert.ok(!/class="pv" tabindex/.test(page) && !/\.pv:hover/.test(page), "card pictures do not enlarge on hover");
+  // A made thumbnail is an <img> the browser loads only near the screen.
+  var fake = {};
+  doc3.findings.forEach(function (f) { (f.images || []).forEach(function (im) { if (im && im.file) fake[im.file + (im.crop ? "@" + [im.crop.x, im.crop.y, im.crop.w, im.crop.h].join(",") : "")] = { src: "images/t.png", cut: true }; }); });
+  var lazyPage = html(doc3, { images: fake });
+  assert.ok(/<img src="images\/t\.png" alt="" loading="lazy"/.test(lazyPage) && !/url\(&quot;images\/t\.png/.test(lazyPage), "thumbnails load lazily as images, not backgrounds");
   (function () {
     var { thumb, encodeRGBA } = require("../lib/thumb");
     // 400x100, left half opaque red, right half transparent: the crop of the left half comes out
@@ -408,6 +413,7 @@ var d4d = check(path.join(root4, "plain"), { design: { w: 600, h: 600, source: "
   d4d.captures.cards[f0.id] = { before: "captures/a-before.jpg", after: "captures/a-after.jpg", video: "captures/a.webm", sheets: 4.2, sheetsAfter: 1.1, diffPx: 0, diffShare: 0, frames: 5, zeroFrames: 5, maxDiffShare: 0, drawsBefore: 4, drawsAfter: 1, anim: "a", t: 0.5, prefab: "x.prefab", valid: true };
   var html = require("../lib/report").html, page = html(d4d, { images: {} });
   assert.ok(/class="ba"/.test(page) && /畫面差異 0 像素（播放的 5 格都是 0）/.test(page) && /captures\/a\.webm/.test(page), "report shows before | after with the diff");
+  assert.ok(/<video src="captures\/a\.webm"[^>]*preload="none"/.test(page) && /rootMargin/.test(page), "card videos load nothing until they come near the screen");
   d4d.captures.cards[f0.id].valid = false;
   assert.ok(/差異不算/.test(html(d4d, { images: {} })), "an unstable capture does not claim a diff");
   delete d4d.captures;
