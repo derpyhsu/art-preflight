@@ -9,6 +9,7 @@
   "alphaHidden": { "maxAlpha": 0.05, "minSec": 0.2, "minPx": 40000, "minorLayers": 0.5, "maxHandEdits": 150 },
   "staticSlots": { "minCount": 3, "minPx": 200000 },
   "batchBreaks": { "list": 10, "high": 20 },
+  "heavySkeleton": { "list": { "pieces": 100, "bones": 200, "links": 3000 }, "high": { "pieces": 200, "bones": 400, "links": 6000 } },
   "softDownscale": { "minPx": 65536, "minPsnr": 40, "minDrawn": 0.3, "minSaveMb": 1 },
   "localeDuplicates": { "minMb": 0.5 },
   "fix": { "minSaveKb": 4, "minSaveShare": 0.03 },

@@ -7,8 +7,8 @@
 每條 finding 的 `level` 是 `note`（列出）或 `high`（明顯超出），各規則自己判斷。報告用的是 `priority`（P0–P3），由 `level` 和 `outcome.kind` 決定：
 
 - **P0**：圖片單邊超過 `textureSize.maxSide`（部分手機顯示不出來）；`missing-region`（骨架讀不出來）；同資料夾有骨架在用的 `atlas-mismatch`（圖取錯位置）；`fill-layers` 同一時刻看得到的、或 `alpha-hidden` 同一時刻看不到卻還在畫的（只算列出的那幾處），達 `fillLayers.high` 層的時間有 `priority.p0MinSec` 以上（任何一段動畫達到就算，不只峰值那段）。兩條用同一套門檻。`runtime.zeroAlphaDrawn` 為 false 時 `alpha-hidden` 一律 P3；峰值不到 `alphaHidden.minorLayers` 層的 `alpha-hidden` 也是 P3。初始姿勢（沒有動畫）的疊層沒有時間長短，達 `fillLayers.high` 就算。
-- **P1**：其他 `high`：記憶體、下載量大；`batch-breaks` 的 `high`（draw call 是 CPU 成本，最高 P1）；`fill-layers`、`alpha-hidden` 達 `fillLayers.list` 層的時間有 `priority.p0MinSec` 以上。
-- **P2**：沒到上面的 `fill-layers`、`alpha-hidden`、`batch-breaks`；`setup-pose-hidden`（要看程式怎麼顯示骨架，最高 P2）；記憶體達 `priority.p2MemoryMb` MB，或下載量達 `priority.p2DownloadMb` MB。
+- **P1**：其他 `high`：記憶體、下載量大；`batch-breaks`、`heavy-skeleton` 的 `high`（draw call、骨架計算是 CPU 成本，最高 P1）；`fill-layers`、`alpha-hidden` 達 `fillLayers.list` 層的時間有 `priority.p0MinSec` 以上。
+- **P2**：沒到上面的 `fill-layers`、`alpha-hidden`、`batch-breaks`、`heavy-skeleton`；`setup-pose-hidden`（要看程式怎麼顯示骨架，最高 P2）；記憶體達 `priority.p2MemoryMb` MB，或下載量達 `priority.p2DownloadMb` MB。
 - **P3**：其他，以及 `static-slots`、沒有骨架在用的 `atlas-mismatch`（可能是沒在用的舊檔）。
 
 同一個素材（骨架的 `.json` 與它的圖集、頁面，或同一個檔案）的 finding 互相寫在 `related`。疊層只算看得到的（alpha 達 `fillLayers.alphaVisible`），透明度藏圖算看不到卻還在畫的：同一時刻實際在畫的是兩者相加（`fill-layers` 的 `numbers.hiddenAtPeak` 是疊層峰值那一刻看不到的層數），改掉藏圖不會讓疊層的數字變少。同一張圖的記憶體可省量（圖集浪費、縮半、尺寸過大）會重疊，不能相加。圖集頁上的 finding 都連到那一頁所屬的圖集（列出最多區塊的那個）。報告的總覽以素材為單位計數，每個素材算它最高的那一級。
@@ -242,6 +242,10 @@ finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fi
 - 沒有繪製順序 key 移動它，也只有一個 skin 給它附件。
 
 可以合併、而且動畫第 0 秒看得到（alpha 達 `fillLayers.alphaVisible`）的 slot，依初始姿勢的繪製順序分組：相鄰、混合模式相同的成一組；中間夾著會畫出來的別的 slot（初始姿勢有附件，或動畫會把附件打開；path、bounding box、point 附件不算）就分開，從來不畫的 slot 不影響。裁切附件的 slot 和它的 `end` slot 之後也分開：被裁切和沒被裁切的不合在一起。每個繪製順序 key 的順序也要一起檢查：別的 slot 插進組裡，或組裡的前後順序對調，就在那裡分開。兩個以上才成一組。所有組合計達 `staticSlots.minCount` 個 slot、面積達 `staticSlots.minPx` 時列出。合成一張只省得到彼此重疊的部分（每組各片面積加總 − 聯集面積，用第 0 秒的三角形算；`numbers.groups[].overlapPx`），另外每組少算組內 slot 數 − 1 個 slot。互不重疊的片合成一張幾乎不省填色。一律 `note`。程式、場景是否另外用到這些 slot，檔案裡看不到。
+
+## heavy-skeleton（估算）
+
+一個骨架每幀 CPU 要算多少：全部骨頭（每幀都更新）、同一刻畫出的片數（看不到的也算；專案關掉 alpha 0 繪製的骨架，剛好 0 的不算）、這些片的頂點（region 每片 4 個；mesh 每個頂點乘上它跟著的骨頭數，就是 `links`）。取初始姿勢和每段動畫每個取樣點裡片數最多的一刻（同數取頂點多的），頂點另取最多的一刻。片數達 `heavySkeleton.list.pieces`、骨頭達 `list.bones` 或頂點達 `list.links` 任一項就列出，達 `heavySkeleton.high` 任一項標成 `high`；最高 P1（跟 draw call 一樣是 CPU）。只寫數量，不換算成時間；同一個骨架同時放好幾個（例如滾輪上的符號）要乘上個數，這裡看不出來。engine adapter 知道每個用到它的 prefab、場景都設成動畫快取模式時（Cocos `placement.allCached`）不列：播的是事先算好的幀。`numbers`：`bones`、`slots`、`pieces`、`invisible`（其中 alpha 低於 `fillLayers.alphaVisible` 的）、`verts`、`links`、`anim`、`t`、`maxLinks`（與它的 `maxLinksAnim`、`maxLinksT`）、`over`（超過的是哪幾項）。`visual` 是 `close`：先關看不到的片（同骨架的 `alpha-hidden`），其餘拆骨架、合併不動的骨頭、減少 mesh 頂點，要美術和程式一起看。
 
 ## batch-breaks（估算）
 

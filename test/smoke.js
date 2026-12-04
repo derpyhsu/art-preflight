@@ -468,6 +468,24 @@ assert.ok(d5.design && d5.design.w === 1280 && d5.design.h === 720, "design from
   var { minusSpans } = require("../lib/spinerules");
   assert.deepStrictEqual(minusSpans([{ s: 0, e: Infinity, curved: false }], [{ s: 1, e: 2 }], 5), [{ s: 0, e: 1, curved: false }, { s: 2, e: Infinity, curved: false }], "spans minus spans");
 })();
+// heavy-skeleton: 210 region pieces on one bone (one at alpha 0) passes the high piece count;
+// 50 do not; a skeleton every use keeps in an animation cache mode is not listed.
+(function () {
+  var { spineRules } = require("../lib/spinerules");
+  var Th = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "protocol", "thresholds.json"), "utf8"));
+  var make = function (n) {
+    var slots = [], skin = {};
+    for (var i = 0; i < n; i += 1) { slots.push({ name: "s" + i, bone: "root", attachment: "a" }); skin["s" + i] = { a: { width: 10, height: 10 } }; }
+    slots[0].color = "ffffff00";
+    return { skeleton: { spine: "3.8.99" }, bones: [{ name: "root" }], slots: slots, skins: { default: skin }, animations: { idle: {} } };
+  };
+  var heavyOf = function (j, extra) { return spineRules(Object.assign({ rel: "h.json", json: j, design: null, T: Th, atlases: [], dims: {} }, extra || {})).filter(function (x) { return x.rule === "heavy-skeleton"; })[0]; };
+  var h = heavyOf(make(210));
+  assert.ok(h && h.level === "high" && h.numbers.pieces === 210 && h.numbers.invisible === 1 && h.numbers.links === 840 && h.numbers.bones === 1 && h.outcome.kind === "cpu", "heavy-skeleton counts pieces, invisible ones and vertices: " + JSON.stringify(h && h.numbers));
+  assert.ok(!heavyOf(make(50)), "a light skeleton is not listed");
+  assert.ok(!heavyOf(make(210), { placement: { scale: 1, sx: 1, sy: 1, clip: null, allCached: true } }), "every use cached: not listed");
+  assert.ok(/片數達 100/.test(require("../lib/catalog").RULES["heavy-skeleton"].judge(Th)) && /看不到的 1 片/.test(require("../lib/catalog").RULES["heavy-skeleton"].fix(h)), "rule text from the thresholds and the card's numbers");
+})();
 var d6 = check(path.join(root4, "game", "assets", "local"), {});
 assert.ok(d6.input.kind === "cocos-2x" && d6.design && d6.design.w === 1280, "subfolder finds its project");
 // Cocos 3.x placement: a 100x100 mask at scale 2 with the skeleton 50 to its right. In skeleton

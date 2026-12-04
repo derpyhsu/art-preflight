@@ -195,6 +195,7 @@ P0  轉場.json　Spine JSON
 | `locale-duplicates` | 不分語系的圖抽到共用資料夾 | 建置包、熱更新、CDN 的容量；玩家下載量不變 | 建置包大小 |
 | `fill-layers`、`alpha-hidden`、`setup-pose-hidden` | 不用的附件在動畫裡關掉，不要只把 alpha 調成 0（`apply` 可自動做前兩項）；縮小全螢幕光效的範圍 | GPU 填充量。低階手機最容易因此掉幀 | FPS、GPU% |
 | `batch-breaks` | 同一圖集頁、同一混合模式的附件排在一起 | draw call 數、CPU | draw call、CPU% |
+| `heavy-skeleton` | 先關看不到的片；不同時出現的段落拆成不同骨架、合併不動的骨頭、減少 mesh 頂點 | 每幀骨架計算（CPU） | CPU% |
 | `static-slots` | 每段動畫都不動、狀態都一樣、繪製順序相鄰、彼此重疊的層合成一張圖 | 重疊處的填充、每幀的骨架計算；貼圖不一定變少 | FPS、CPU% |
 | `audio-size` | 左右聲道相同的轉單聲道、長音樂改用 `<audio>` 邊播邊解碼 | 音效解碼後的記憶體 | 記憶體 |
 
@@ -219,6 +220,7 @@ P0  轉場.json　Spine JSON
 | `alpha-hidden` | Spine 用 alpha 接近 0 藏起來、附件卻還掛著的 slot（**估算**） | 列出 |
 | `setup-pose-hidden` | 初始姿勢掛著附件、每段動畫一開始卻都關掉的 slot（**估算**） | 列出 |
 | `batch-breaks` | 依繪製順序，換圖集頁、換混合模式打斷合批，約幾個 draw call（**估算**；Spine 裁切預設不算斷批） | 列出 |
+| `heavy-skeleton` | 一個骨架每幀要算的骨頭、同一刻畫出的片數（含看不到的）、頂點；只寫數量，同時放好幾個要乘上個數（**估算**） | 列出 |
 | `static-slots` | 看整個骨架：每段動畫都不動、狀態都一樣、繪製順序相鄰的 slot，可以合成一張圖（**估算**） | 列出 |
 | `audio-size` | 每個音效解碼後的大小、長度、聲道數；立體聲但左右聲道一模一樣、長音效整段解碼 | 列出 |
 | `atlas-mismatch` | .atlas 記錄的頁面尺寸跟 PNG 實際尺寸不同（圖會取錯位置） | 檢查、寫進 findings.json，暫不放進報告 |
