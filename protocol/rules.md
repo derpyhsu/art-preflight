@@ -181,7 +181,7 @@ PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.tri
 - 每格：定格在那個時間畫一次（改前），把那格的 slot 附件關掉再畫一次（改後），逐像素比對（任一色版差超過 8/255 算不同），記下兩次的 draw call。
 - 對照：卡片那一刻先畫兩次；兩次不同（`control` 不是 0）或幾乎沒畫出東西（`drawn` 不到 0.1%）時 `valid` 是 false，報告不寫差異。
 - 卡片那一刻存成縮圖 JPEG（寬 360）和原尺寸 PNG，整段做成左右並排的 webm（每邊是畫布原尺寸，VP9，位元率隨尺寸放大、最多 20 Mbps，每格停 `sampleSec`，播兩遍），寫到 `captures/`。2.x 的場景根節點縮放是編輯器存的，不算；骨架所在節點的縮放照算（2.x 遊戲常把骨架放大 1.5 倍）。
-- 預設只截 `high` 的 `fill-layers`、`alpha-hidden`；`--all` 全部，`--ids` 指定。
+- 預設只截 `high` 的 `fill-layers`、`alpha-hidden`；`--all` 全部，`--ids` 指定。卡片那一刻關掉後少不到 0.1 張的不截；`numbers.zeroAlpha` 是 `{ cached }` 的也不截：遊戲裡是動畫快取模式、照畫 alpha 0，舞台只能用即時模式，專案的 alpha 0 不畫會讓改前改後看起來一樣。
 - 標成「prefab 單獨播放／網頁版」：沒有背景、UI、遊戲程式；原生版的 Spine 會跳過 alpha 剛好 0 的附件，draw call 和差異不一定相同。
 
 ## alpha-hidden（估算）
