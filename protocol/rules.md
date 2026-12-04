@@ -174,7 +174,7 @@ PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.tri
 
 ## 改前｜改後截圖（capture）
 
-`check` 不截圖。`capture` 另外跑，在引擎上把卡片的建議做一次給人看，數字寫進 `findings.json` 的 `captures`，報告卡片在堆疊條下面多一組改前、改後。Cocos Creator 2.x、3.x（`lib/engines/cocos-stage.js`，頁內是 `cocos-stage-page.js`，依引擎版本分支）。兩版網頁版的 Spine 都不跳過 alpha 0 的附件（3.8 spine-wasm、2.4 spine-assembler 的 realTimeTraverse 只跳過沒有附件的 slot）；每格另外記下改前改後畫了幾個三角形（3.x 從裝置讀，2.x 數 WebGL 的 drawElements），看不到的圖關掉後三角形變少，就是原本照畫的實證。
+`check` 不截圖。`capture` 另外跑，在引擎上把卡片的建議做一次給人看，數字寫進 `findings.json` 的 `captures`，報告卡片在堆疊條下面多一組改前、改後。Cocos Creator 2.x、3.x（`lib/engines/cocos-stage.js`，頁內是 `cocos-stage-page.js`，依引擎版本分支）。兩版網頁版的 Spine 都不跳過 alpha 0 的附件（3.8 spine-wasm、2.4 spine-assembler 的 realTimeTraverse 只跳過沒有附件的 slot）；每格另外記下改前改後畫了幾個三角形（3.x 從裝置讀，2.x 數 WebGL 的 drawElements），看不到的圖關掉後三角形變少，就是原本照畫的實證。專案自己的程式也可能另外跳過 alpha 剛好 0 的附件：2.x 建置保留專案程式（2.x 的序列化器遇到缺程式的 prefab 會失敗；舞台放上去的 prefab 先拿掉遊戲自己的元件，頁面暫停遊戲排程、不准切場景），所以這類補丁會生效；3.x 建置不含專案程式，不會生效。卡片那一刻關掉前後三角形一樣時，小字寫「這一刻這些看不到的圖本來就沒有畫」，並寫播放的格子裡有幾格三角形變少（alpha 接近 0 但不是 0）。
 
 - 要關哪些 slot 不在執行時重新判斷，照 `numbers.sweep`：每個取樣點列出的 `alpha-hidden` slot 在看不到的區間，`fill-layers` 再加比畫面大的片，就是卡片第一行算的那一組。`alpha-hidden` 用 `gainAt` 那段動畫，`fill-layers` 用 `stack` 最重那段；最多 `capture.maxSec`（預設 4）秒，每 `fillLayers.sampleSec` 一格。
 - 用骨架所在的 prefab（有遮罩時用有遮罩的那個，跟 `numbers.placement` 同一個），用 `.meta` 的 uuid 載入、骨架用資料的 uuid 和節點名稱找；同 prefab 裡其他會畫的元件、粒子關掉，遮罩自己的模板留著。找不到 prefab 的骨架單獨放在畫面中央；只放在場景裡的（2.x 常見）也單獨放在中央，但照場景的縮放，有遮罩時另外做一個同樣大小、同樣相對位置的矩形遮罩。
