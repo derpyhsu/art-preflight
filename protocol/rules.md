@@ -15,6 +15,8 @@
 
 `actions[].unattended` 只有無損的動作是 true；其他可自動的動作（`auto`）都要人看過畫面，agent 不能沒問就套用。
 
+改完畫面會變的（`visual` 是 `changes`，目前是 `fill-layers`）比上面的規則再降一級（P3 不再降），原本的等級寫在 `priorityBefore`；同一級裡排在畫面不變、幾乎一樣的後面。先做不影響畫面的。
+
 這只是排序，不是分數。
 
 每條 finding 另外帶這些欄位（`protocol/schema.json`），給人看也給 agent 讀：
