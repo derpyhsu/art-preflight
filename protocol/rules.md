@@ -143,6 +143,17 @@ PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.tri
 
 改法 `spine-setup-attachment-off`：關掉初始姿勢的附件；用 alpha 藏它的動畫（`alphaAnims`）先在第 0 秒補一個附件 key，否則之後靠 alpha 淡入時就永遠不會出現。
 
+## 基準手機的 fps
+
+`fill-layers`、`alpha-hidden` 每張卡最上面寫基準手機在那一刻的 fps，所有遊戲用同一個基準（`thresholds.fps`）：每格能塗 `layersAt60` 層全螢幕、剛好 `hz` fps，背景占 `baseLayers` 層。
+
+fps = hz × layersAt60 ÷（baseLayers + 同一刻在塗的層數），最多 hz，四捨五入成整數。在塗的層數 = 看得到的層數 + 看不到卻還在塗的層數（alpha 低於 `fillLayers.alphaVisible`、附件還掛著），同一段動畫、同一個取樣點，不跨動畫、不跨時間相加。預設 `layersAt60` 4、`baseLayers` 1，所以同一刻在塗 3 層以內是 hz，跟 `fillLayers.high`（P0 的線）同一條。
+
+- `fill-layers` 的 `numbers.refFps`：`fps` 是峰值那一刻（`peakLayers` + `hiddenAtPeak`），`drawn` 是那一刻在塗的層數，`slowSec` 是這段動畫在塗超過 `layersAt60 − baseLayers` 層的秒數（低於 hz 的時間），`fpsAfterBig` 是只關掉比畫面大的片之後這段動畫最低的 fps（`afterBig` 那一刻，含那一刻看不到卻還在塗的），`budget` 是回到 hz 的層數上限。
+- `alpha-hidden` 的 `numbers.refFps`：關掉列出的 slot（落在看不到的區間內的）回升最多的那一刻（`anim`、`t`）。`fps` 是那一刻全部在塗的，`fpsAfter` 是扣掉關掉的之後，`offLayers` 是關掉幾層。一處都關不了（只有 `dip`、`faint`）時改用列出的全部 slot 算，標 `changesLook`：要先把 alpha 改成 0 才能關。
+- 報告：卡片最上面一行寫 fps（「動畫「X」第 t 秒：基準手機 a fps → 關掉後 b fps」），原本的問題敘述改小字；節頭先寫一句白話的影響和基準的定義，原理、怎麼算、何時列出、看不到的收進「原理、怎麼算」；先做這幾件多一欄「最低 fps」（該素材各卡 `fps` 的最小值）；同一級裡依 fps 排：`fill-layers` 依掉多少，`alpha-hidden` 依回升多少。摘要多一句：幾個骨架會掉到 hz 以下、最低多少、幾個只要關掉看不到的圖就能回升。
+- 等級還是照層數（`fillLayers.high`、`fillLayers.list`）定，fps 只用來寫影響和同級排序。
+
 ## alpha-hidden（估算）
 
 同樣的取樣（每 `fillLayers.sampleSec`）。附件還掛著，但 alpha 低於 `alphaHidden.maxAlpha` 的片段：連續時間達 `alphaHidden.minSec`、而且面積達 `alphaHidden.minPx` 才算。每個 slot、每段動畫各記一筆：起訖秒數、秒數、最低 alpha、圖、面積。每個骨架合成一條 finding。峰值（`numbers.peakLayers`）是同一段動畫、同一時間點，只算列出的那幾處的合計面積（不跨動畫、不跨時間相加；其他 slot 短暫淡出不算），達 1 個畫面時 `level` 標成 `high`。`autoPeakLayers` 是其中自動修正改得到的部分（落在 alpha 低於 `fillLayers.alphaVisible`、不是曲線淡出的區間），`manualCount` 是要手改的處數；`overListSec`、`overHighSec` 是合計達 `fillLayers.list`、`fillLayers.high` 層的秒數，用來定 P 級。
@@ -174,7 +185,7 @@ finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fi
 - `same`（畫面不變）：`alpha-hidden`、`setup-pose-hidden`、`image-metadata`、`atlas-usage`（3.x mesh 的圖已排除）、`locale-duplicates`、左右聲道一樣的 `audio-size`。可以交給自動修正或 agent，改完逐幀比對確認。
 - `intended`（回到原本樣子）：`mesh-stripped`、`atlas-mismatch`、`missing-region`。現在顯示錯，改完跟 Spine 編輯器或原圖一樣；比對的對象是編輯器的樣子。這三條目前暫不放進報告（見下）。
 - `close`（畫面幾乎一樣）：`soft-downscale`、`texture-size`、`batch-breaks`、`static-slots`、改用 `<audio>` 播放的 `audio-size`。先試，改前改後比對差多少，人看一眼。
-- `changes`（畫面會變）：`fill-layers`。由美術決定取捨，先確認實機真的卡再改。
+- `changes`（畫面會變）：`fill-layers`。由美術決定取捨。
 
 `alpha-hidden` 清單裡有第 0 幀就關的（從前一段動畫交叉淡化過來會直接不見）或曲線淡入淡出（幀數約略）時是 `close`；每一處都只是淡出經過 0、沒有要改的，不標。音效的字樣是「聲音不變」「聽起來幾乎一樣」。
 
@@ -186,7 +197,7 @@ finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fi
 
 ## 報告最上面：先做這幾件
 
-一個素材一行，同一個素材的問題寫在同一行（一起改、只重新匯出一次）。圖會顯示錯的（P0 的 `atlas-mismatch`、`missing-region`）固定放最上面，不占名額；其他照卡片的排序（等級，同級照影響）列前 5 個 P2 以上的素材。欄位：素材、範圍（路徑前兩層，語系合併的加 `*`）、等級、要做的事（每條問題一句，含數字）、改在哪（見上）、份數（幾個語系、幾種內容）。
+一個素材一行，同一個素材的問題寫在同一行（一起改、只重新匯出一次）。圖會顯示錯的（P0 的 `atlas-mismatch`、`missing-region`）固定放最上面，不占名額；其他照卡片的排序（等級，同級照影響）列前 5 個 P2 以上的素材。欄位：素材、範圍（路徑前兩層，語系合併的加 `*`）、等級、最低 fps（見「基準手機的 fps」；沒有的寫 —）、要做的事（每條問題一句，含數字）、改在哪（見上）、份數（幾個語系、幾種內容）。
 
 ## static-slots（估算）
 
