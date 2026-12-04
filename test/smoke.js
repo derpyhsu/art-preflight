@@ -197,11 +197,12 @@ assert.strictEqual(fl.numbers.anim, "a");
 assert.ok(Math.abs(fl.numbers.t - 0.5) < 1e-6, "peak time");
 assert.strictEqual(fl.level, "high");
 assert.strictEqual(fl.numbers.glowLayers, 1, "additive layers");
-// Reference phone: 4 layers a frame at 60 fps, background 1; 3.75 drawn at the peak -> 60 x 4 / 4.75.
-assert.ok(fl.numbers.refFps && fl.numbers.refFps.fps === 51 && fl.numbers.refFps.drawn === 3.75 && fl.numbers.refFps.budget === 3, "fill-layers refFps " + JSON.stringify(fl.numbers.refFps));
-assert.ok(fl.numbers.refFps.slowSec > 0, "time under 60 fps");
-assert.ok(fl.numbers.refFps.used === 4.75 && fl.numbers.refFps.fpsBig === 60 && fl.numbers.refFps.needLayers === 0, "s5 off: 2.75 layers, back to 60 " + JSON.stringify(fl.numbers.refFps));
-doc2.findings.filter(function (f) { return f.rule === "alpha-hidden" && f.file === fl.file; }).forEach(function (f) { assert.deepStrictEqual(f.numbers.refFps, fl.numbers.refFps, "one frame-rate line per skeleton"); });
+// The stack: 3.75 screen-sized pictures at the peak, over the 3 line for a while; s5 is bigger than
+// the screen, so with it off the worst moment is 2.75, under the line.
+var st = fl.numbers.stack;
+assert.ok(st && st.sheets === 3.8 && st.seen === 3.8 && st.hidden === 0 && st.high === 3 && st.anim === "a", "fill-layers stack " + JSON.stringify(st));
+assert.ok(st.overSec > 0 && st.afterBig === 2.8 && st.need === 0, "over the line, s5 off " + JSON.stringify(st));
+doc2.findings.filter(function (f) { return f.rule === "alpha-hidden" && f.file === fl.file; }).forEach(function (f) { assert.deepStrictEqual(f.numbers.stack, fl.numbers.stack, "one stack per skeleton"); });
 var none = check(root2, {});
 assert.ok(!none.findings.some(function (f) { return f.rule === "fill-layers"; }) && none.summary.some(function (s) { return /--design/.test(s); }), "no design, no guess");
 fs.rmSync(root2, { recursive: true, force: true });
@@ -350,9 +351,9 @@ assert.ok(Math.abs(stbg.numbers.overlapPx - 2 * 300 * 295) / (2 * 300 * 295) < 0
   var outR = fs.mkdtempSync(path.join(os.tmpdir(), "art-preflight-report-"));
   var page = html(doc3, { images: copyImages(root3, doc3, outR) });
   assert.ok(!/slot-page-perf/.test(page) && !/data-role/.test(page), "report has no other tool and no role views");
-  // Frame rate first on fill and hidden cards; the mechanism folded away; no hedge about devices.
-  if (doc3.findings.some(function (f) { return (f.rule === "fill-layers" || f.rule === "alpha-hidden") && f.numbers.refFps; })) assert.ok(/class="hit"/.test(page) && /原理、怎麼算/.test(page) && /最低 fps/.test(page), "fps headline, folded mechanism, fps column");
-  assert.ok(!/實機/.test(page), "no device hedge");
+  // The stack first on fill and hidden cards; the mechanism folded away; no frame rate, no device hedge.
+  if (doc3.findings.some(function (f) { return (f.rule === "fill-layers" || f.rule === "alpha-hidden") && f.numbers.stack; })) assert.ok(/class="hit"/.test(page) && /class="stack"/.test(page) && /原理、怎麼算/.test(page) && /最多疊幾張/.test(page), "stack headline, bar, folded mechanism, stack column");
+  assert.ok(!/實機/.test(page) && !/基準手機/.test(page), "no device hedge, no reference phone");
   var urls = (page.match(/url\(&quot;images\/[^&]+&quot;\)/g) || []).map(function (u) { return decodeURIComponent(u.slice(10, -7)); });
   assert.ok(urls.length > 0, "report shows pictures");
   urls.forEach(function (u) { assert.ok(fs.existsSync(path.join(outR, u)), "picture copied: " + u); });

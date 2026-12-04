@@ -4,7 +4,6 @@
   "textureSize": { "warnSide": 2048, "maxSide": 4096, "bloatMinKb": 200 },
   "atlasUsage": { "minPagePx": 1048576, "minUsed": 0.7, "trimShare": 0.25, "minRegionPx": 16384, "packEfficiency": 0.85, "minSaveMb": 1, "trimMinMb": 0.5 },
   "fillLayers": { "sampleSec": 0.1, "alphaVisible": 0.01, "list": 1.5, "high": 3, "topSlots": 5 },
-  "fps": { "hz": 60, "layersAt60": 4, "baseLayers": 1, "label": "基準手機" },
   "audio": { "longSec": 30, "highMb": 10 },
   "setupPoseHidden": { "minPx": 40000 },
   "alphaHidden": { "maxAlpha": 0.05, "minSec": 0.2, "minPx": 40000, "minorLayers": 0.5, "maxHandEdits": 150 },

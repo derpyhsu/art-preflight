@@ -143,31 +143,30 @@ PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.tri
 
 改法 `spine-setup-attachment-off`：關掉初始姿勢的附件；用 alpha 藏它的動畫（`alphaAnims`）先在第 0 秒補一個附件 key，否則之後靠 alpha 淡入時就永遠不會出現。
 
-## 基準手機的 fps
+## 疊幾張全螢幕大小的圖
 
-`fill-layers`、`alpha-hidden` 每張卡最上面寫基準手機的 fps，所有遊戲用同一個基準（`thresholds.fps`）：一格能塗 `layersAt60` 層全螢幕、剛好 `hz` fps，背景占 `baseLayers` 層。
+`fill-layers`、`alpha-hidden` 每張卡最上面一行，用「同一刻疊了幾張全螢幕大小的圖」寫影響。1 張就是 1 層：跟整個畫面一樣大的一張圖；比畫面大的也只算 1 張，小的照面積算。看不到卻還掛著的圖（alpha 低於 `fillLayers.alphaVisible`）手機也要畫，一樣算。不換算成 fps：fps 要看手機，從檔案算不準。
 
-fps = hz × layersAt60 ÷（baseLayers + 同一刻在塗的層數），最多 hz，四捨五入成整數。在塗的層數 = 看得到的層數 + 看不到卻還在塗的層數（alpha 低於 `fillLayers.alphaVisible`、附件還掛著），同一段動畫、同一個取樣點，不跨動畫、不跨時間相加。預設 `layersAt60` 4、`baseLayers` 1，所以骨架同一刻在塗 3 層以內是 hz，跟 `fillLayers.high`（P0 的線）同一條。
+一個骨架一條（`numbers.stack`，同一個骨架的 `fill-layers`、`alpha-hidden` 兩條相同）。每段動畫的每個取樣點各算一次，同一段動畫、同一個取樣點，不跨動畫、不跨時間相加：
 
-一個骨架只有一條 fps（`numbers.refFps`，同一個骨架的 `fill-layers`、`alpha-hidden` 兩條相同）。每段動畫的每個取樣點各算三種，各取最差的一點：
-
-- `fps`：現在。`anim`、`t` 是最低的那一點，`drawn` 是那一點在塗幾層，`used` 再加上背景，`slowSec` 是那段動畫在塗超過 `budget`（layersAt60 − baseLayers）層的秒數。
-- `fpsHidden`：把列出的 `alpha-hidden` slot 在看不到的區間關掉（畫面幾乎一樣）。一處都關不了時是 null。
-- `fpsBig`：再把比畫面大的片也關掉（每片 1 層）。沒有比畫面大的片時是 null。
-- `fpsAlpha0`：一處都關不了（只有 `dip`、`faint`）時，把列出的全部關掉；要先把 alpha 改成 0，會改變觀感。
-- `needLayers`：上面做完之後，最差的一點還超過 `budget` 幾層。
-- `gainAt`：關掉看不到的圖回升最多的那一點（`anim`、`t`、`fps`、`fpsHidden`）；`hidAnim` 是關掉後最低的那一點在哪段動畫。
+- `sheets`：最重的一點全部在畫的張數；`seen`、`hidden` 是其中看得到、看不到的；`anim`、`t` 是那一點；`overSec` 是那段動畫超過 `high`（= `fillLayers.high`）張的秒數。
+- `afterHidden`：把列出的 `alpha-hidden` slot 在看不到的區間關掉（畫面幾乎一樣）之後，最重的一點幾張；`hidAnim` 是那一點在哪段動畫。一處都關不了時是 null。
+- `afterBig`：再把比畫面大的片也關掉（每片 1 張）之後。沒有比畫面大的片時是 null。
+- `need`：上面做完之後，最重的一點還超過 `high` 幾張。
+- `gainAt`：關掉看不到的圖少最多的那一點（`anim`、`t`、`sheets`、`seen`、`hidden`、`after`）。
+- `afterAlpha0`、`alpha0At`：一處都關不了（只有 `dip`、`faint`）時，把列出的全部關掉；要先把 alpha 改成 0，觀感會變。
 
 報告：
 
-- 卡片最上面一行（`fill-layers`）：「最低 a fps（動畫、第幾秒，低於 hz 約幾秒）；先關掉看不到的圖 → b fps；再關掉比畫面大的片 → c fps；回到 hz 還要再少約 n 層」，沒有的段落省略；不掉幀的寫「hz fps：最重的一刻用掉 used／layersAt60 層，再多幾層就會掉」。
-- 卡片最上面一行（`alpha-hidden`）：「現在最低 a fps（…）；關掉看不到的圖：動畫「X」第 t 秒 c → d fps；整個骨架最低變 b fps（動畫「Y」，是看得到的疊層，見「同時疊太多層」）」，b 到 hz 時寫「整個骨架都回到 hz fps」；只能先改 alpha 的寫「照現在不用改；要省的話…a → b fps」；不影響 fps 的照實寫。
-- 原本的問題敘述改小字；節頭先寫一句白話的影響和基準的定義，原理、怎麼算、何時列出、看不到的收進「原理、怎麼算」。
-- 先做這幾件多一欄「最低 fps」（`refFps.fps`，沒有的寫 —）；要做的事寫成 fps：「疊層：關掉比畫面大的片 → c fps，回到 60 還要少約 n 層」「藏圖：關掉看不到的圖 → b fps」。
-- 同一級裡依 fps 排：`fill-layers` 依掉多少（hz − fps），`alpha-hidden` 依關掉後回升多少。
-- 摘要多一句：幾個骨架會掉到 hz 以下、最低多少、幾個只要把看不到的圖關掉就會回升（幾個直接回到 hz），舉回升最多的一個。
-- 初始姿勢只有一幀，不在取樣裡：峰值在初始姿勢的 `fill-layers` 卡不寫 fps，照舊寫層數。
-- 等級還是照層數（`fillLayers.high`、`fillLayers.list`）定，fps 只用來寫影響和同級排序。
+- `fill-layers` 卡第一行：「動畫「X」第 t 秒同時疊了約 N 張全螢幕大小的圖（看得到 a 張、看不到卻還在畫 b 張），超過 3 張約 s 秒；先關掉看不到的圖 → 最多 c 張；再關掉比畫面大的片 → 最多 d 張；要到 3 張以內還要再少約 n 張」，沒有的段落省略；沒超過 `high` 的寫「最多同時疊約 N 張，沒超過 3 張」。
+- `alpha-hidden` 卡第一行：`gainAt` 那一點「同時疊了約 N 張，其中 b 張看不到，手機照樣要畫；關掉後剩 a 張，畫面幾乎一樣」，`afterHidden` 還超過 `high` 時指向「同時疊太多層」；只有 `dip`、`faint` 的寫「照現在不用改」和改 alpha 後剩幾張。
+- 第一行下面一條堆疊條：一格一張，看得到的實心、看不到的斜線，`high` 的位置畫一條線。原本的問題敘述改小字。
+- 節頭先寫一句白話的影響、「1 張」的定義和堆疊條的圖例；原理、怎麼算、何時列出、看不到的收進「原理、怎麼算」。
+- 先做這幾件多一欄「最多疊幾張」（該素材 `stack.sheets`，超過 `high` 的加粗；沒有的寫 —）；要做的事寫成「疊層：最多 N 張，照建議改完最多 d 張，要到 3 張還要少約 n 張」「藏圖：N 張裡 b 張看不到，關掉剩 a 張」。
+- 同一級裡，`fill-layers` 依 `stack.sheets` 排。
+- 摘要多一句：幾個骨架同一刻疊超過 `high` 張、最多幾張（其中幾張看不到），幾個骨架有整張以上看不到卻還在畫的圖，舉少最多的一個。
+- 初始姿勢只有一幀，不在取樣裡：峰值在初始姿勢的 `fill-layers` 卡沒有這一行，照舊寫層數。
+- 等級照層數（`fillLayers.high`、`fillLayers.list`）定，跟這一行用的是同一個數。
 
 ## alpha-hidden（估算）
 
@@ -212,7 +211,7 @@ finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fi
 
 ## 報告最上面：先做這幾件
 
-一個素材一行，同一個素材的問題寫在同一行（一起改、只重新匯出一次）。圖會顯示錯的（P0 的 `atlas-mismatch`、`missing-region`）固定放最上面，不占名額；其他照卡片的排序（等級，同級照影響）列前 5 個 P2 以上的素材。欄位：素材、範圍（路徑前兩層，語系合併的加 `*`）、等級、最低 fps（見「基準手機的 fps」；沒有的寫 —）、要做的事（每條問題一句，含數字）、改在哪（見上）、份數（幾個語系、幾種內容）。
+一個素材一行，同一個素材的問題寫在同一行（一起改、只重新匯出一次）。圖會顯示錯的（P0 的 `atlas-mismatch`、`missing-region`）固定放最上面，不占名額；其他照卡片的排序（等級，同級照影響）列前 5 個 P2 以上的素材。欄位：素材、範圍（路徑前兩層，語系合併的加 `*`）、等級、最多疊幾張（見「疊幾張全螢幕大小的圖」；沒有的寫 —）、要做的事（每條問題一句，含數字）、改在哪（見上）、份數（幾個語系、幾種內容）。
 
 ## static-slots（估算）
 

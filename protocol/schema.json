@@ -129,7 +129,7 @@
           },
           "numbers": {
             "type": "object",
-            "description": "The numbers the rule used, e.g. { removableKb, bytes } or { w, h, gpuMb } or { peakLayers, anim, t, topSlots }. fill-layers and alpha-hidden carry numbers.refFps, the frame rate on the reference phone of thresholds.fps (rules.md, \"基準手機的 fps\"): one line per skeleton, the same on both: { fps, anim, t, drawn, used, slowSec, fpsHidden, fpsBig, fpsAlpha0, needLayers, budget, perFrame, gainAt }. A skeleton with byte-identical copies lists their paths in numbers.sameAs; a Spine JSON finding carries the exporting editor version in numbers.spineVersion."
+            "description": "The numbers the rule used, e.g. { removableKb, bytes } or { w, h, gpuMb } or { peakLayers, anim, t, topSlots }. fill-layers and alpha-hidden carry numbers.stack, how many screen-sized pictures one moment draws (rules.md, 疊幾張全螢幕大小的圖), one per skeleton, the same on both: { sheets, seen, hidden, anim, t, overSec, high, afterHidden, hidAnim, afterBig, afterAlpha0, alpha0At, need, gainAt }. A skeleton with byte-identical copies lists their paths in numbers.sameAs; a Spine JSON finding carries the exporting editor version in numbers.spineVersion."
           },
           "id": {
             "type": "string",
