@@ -129,7 +129,7 @@
           },
           "numbers": {
             "type": "object",
-            "description": "The numbers the rule used, e.g. { removableKb, bytes } or { w, h, gpuMb } or { peakLayers, anim, t, topSlots }. fill-layers and alpha-hidden carry numbers.stack, how many screen-sized pictures one moment draws (rules.md, 疊幾張全螢幕大小的圖), one per skeleton, the same on both: { sheets, seen, hidden, anim, t, overSec, high, afterHidden, hidAnim, afterBig, afterAlpha0, alpha0At, need, gainAt }. fill-layers (not the setup pose) and alpha-hidden cards that turn slots off carry numbers.sweep for `capture`: { anim, at, from, to, step, slots: [names], frames: [{ t, sheets, after, off: [indexes into slots] }] }, at most capture.maxSec around the card's moment; off is what the headline counts (the listed slots inside their invisible spans, plus on fill-layers the pieces bigger than the screen). When the engine adapter finds where the skeleton is placed and its scale or a mask changes the areas, fill-layers, alpha-hidden and setup-pose-hidden carry numbers.placement: { file, node, scale, sx, sy, uses, clip: { w, h, node, file } | null }. A skeleton with byte-identical copies lists their paths in numbers.sameAs; a Spine JSON finding carries the exporting editor version in numbers.spineVersion."
+            "description": "The numbers the rule used, e.g. { removableKb, bytes } or { w, h, gpuMb } or { peakLayers, anim, t, topSlots }. fill-layers and alpha-hidden carry numbers.stack, how many screen-sized pictures one moment draws (rules.md, 疊幾張全螢幕大小的圖), one per skeleton, the same on both: { sheets, seen, hidden, anim, t, overSec, high, afterHidden, hidAnim, afterBig, afterAlpha0, alpha0At, need, gainAt }. fill-layers (not the setup pose) and alpha-hidden cards that turn slots off carry numbers.sweep for `capture`: { anim, at, from, to, step, slots: [names], frames: [{ t, sheets, after, off: [indexes into slots] }] }, at most capture.maxSec around the card's moment; off is what the headline counts (the listed slots inside their invisible spans, plus on fill-layers the pieces bigger than the screen). When the engine adapter finds where the skeleton is placed and its scale or a mask changes the areas, fill-layers, alpha-hidden and setup-pose-hidden carry numbers.placement: { file, node, scale, sx, sy, uses, clip: { w, h, node, file } | null }. When the project turns off drawing alpha 0 (runtime.zeroAlphaSkipped), fill-layers, alpha-hidden and batch-breaks carry numbers.zeroAlpha: \"skipped\" (alpha-0 pieces left out of the counts) or { cached: [files] } (an animation cache mode keeps drawing them). A skeleton with byte-identical copies lists their paths in numbers.sameAs; a Spine JSON finding carries the exporting editor version in numbers.spineVersion."
           },
           "id": {
             "type": "string",
@@ -391,7 +391,7 @@
     },
     "runtime": {
       "type": "object",
-      "description": "Assumptions from thresholds.json runtime: bytesPerPixel, audio decode, zeroAlphaDrawn, downloadMbps and its label."
+      "description": "Assumptions from thresholds.json runtime: bytesPerPixel, audio decode, zeroAlphaDrawn, zeroAlphaSkipCalls, downloadMbps and its label. zeroAlphaSkipped: { call, file, cachedSkeletons } when a project script calls one of zeroAlphaSkipCalls."
     },
     "riskNotes": {
       "type": "object",

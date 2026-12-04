@@ -404,6 +404,47 @@ assert.strictEqual(d5.input.kind, "cocos-2x", "Cocos 2.x detected");
 assert.strictEqual(d5.input.files.images, 2, "Cocos root folders skipped, assets/local kept");
 assert.ok(d5.design && d5.design.w === 1280 && d5.design.h === 720, "design from Canvas");
 (function () { var st2 = require("../lib/engines").detect(path.join(root4, "game")).stage(); assert.ok(!st2.unsupported && /window.sp/.test(st2.ready), "Cocos 2.x has a capture stage (2.x engine globals)"); })();
+// A 2.x project that turns off drawing alpha-0 attachments: one full-screen piece at alpha 0 and
+// one at about 0.02. Under the call only the 0.02 one is drawn; a skeleton kept in an animation
+// cache mode still draws both. A comment or the function's own definition is not a call.
+(function () {
+  put4("gz/project.json", "{}");
+  put4("gz/assets/main.fire", JSON.stringify([{ __type__: "cc.Canvas", _designResolution: { __type__: "cc.Size", width: 600, height: 600 } }]));
+  var sk = { skeleton: { spine: "3.8.99" }, bones: [{ name: "root" }],
+    slots: [{ name: "a", bone: "root", attachment: "a", color: "ffffff00" }, { name: "b", bone: "root", attachment: "b", color: "ffffff05" }],
+    skins: { default: { a: { a: { width: 600, height: 600 } }, b: { b: { width: 600, height: 600 } } } },
+    animations: { idle: { slots: { a: { color: [{ time: 0, color: "ffffff00" }, { time: 1, color: "ffffff00" }] } } } } };
+  put4("gz/assets/fx/z.json", JSON.stringify(sk)); put4("gz/assets/fx/z.json.meta", JSON.stringify({ uuid: "u-z" }));
+  put4("gz/assets/fx/c.json", JSON.stringify(Object.assign({}, sk, { bones: [{ name: "root", x: 1 }] }))); put4("gz/assets/fx/c.json.meta", JSON.stringify({ uuid: "u-c" }));
+  put4("gz/assets/p/fx.prefab", JSON.stringify([
+    { __type__: "cc.Prefab" },
+    { __type__: "cc.Node", _name: "z", _parent: null, _components: [{ __id__: 2 }] },
+    { __type__: "sp.Skeleton", node: { __id__: 1 }, _N$skeletonData: { __uuid__: "u-z" }, _cacheMode: 0 },
+    { __type__: "cc.Node", _name: "c", _parent: null, _components: [{ __id__: 4 }] },
+    { __type__: "sp.Skeleton", node: { __id__: 3 }, _N$skeletonData: { __uuid__: "u-c" }, _cacheMode: 1, _N$_defaultCacheMode: 1 }
+  ]));
+  put4("gz/assets/lib/skip.ts", "/**\n * Call enableSpineTransparentSlotSkip() once at the top of a game script.\n */\nexport function enableSpineTransparentSlotSkip(): void {\n  // enableSpineTransparentSlotSkip();\n}\n");
+  var Tz = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "protocol", "thresholds.json"), "utf8"));
+  var eng = require("../lib/engines").detect(path.join(root4, "gz"));
+  assert.strictEqual(eng.zeroAlphaSkip(Tz.runtime.zeroAlphaSkipCalls), null, "a comment or the definition is not a call");
+  var dNo = check(path.join(root4, "gz"), {});
+  put4("gz/assets/game/enable.ts", "import { enableSpineTransparentSlotSkip } from \"../lib/skip\";\n\nenableSpineTransparentSlotSkip();\n");
+  assert.deepStrictEqual(eng.zeroAlphaSkip(Tz.runtime.zeroAlphaSkipCalls), { call: "enableSpineTransparentSlotSkip", file: "assets/game/enable.ts" }, "the call is found");
+  assert.strictEqual(eng.zeroAlphaSkip([{ engine: "cocos-3x", call: "enableSpineTransparentSlotSkip" }]), null, "a call listed for another engine does not count");
+  var dz = check(path.join(root4, "gz"), {});
+  var ahOf = function (d, f) { return d.findings.filter(function (x) { return x.rule === "alpha-hidden" && x.file === f; })[0]; };
+  assert.ok(!dNo.runtime.zeroAlphaSkipped && Math.abs(ahOf(dNo, "assets/fx/z.json").numbers.peakLayers - 2) < 0.01, "without the call both pieces count");
+  assert.ok(dz.runtime.zeroAlphaSkipped && dz.runtime.zeroAlphaSkipped.cachedSkeletons === 1 && dz.summary.some(function (s) { return /enableSpineTransparentSlotSkip/.test(s); }), "the call is named in runtime and the summary");
+  var z = ahOf(dz, "assets/fx/z.json"), c = ahOf(dz, "assets/fx/c.json");
+  assert.ok(z && Math.abs(z.numbers.peakLayers - 1) < 0.01 && z.numbers.zeroAlpha === "skipped" && z.numbers.slots.every(function (s) { return s.slot === "b"; }), "under the call only the piece above 0 counts");
+  assert.ok(c && Math.abs(c.numbers.peakLayers - 2) < 0.01 && c.numbers.zeroAlpha.cached[0] === "assets/p/fx.prefab", "a cached skeleton still counts alpha 0");
+  assert.ok(z.visual === "changes" && z.priorityBefore, "nothing to key off as it is: the fix changes the look and goes a level down");
+  assert.ok(/還看得到一點/.test(require("../lib/catalog").RULES["alpha-hidden"].fix(z)), "a faint piece is not called a pass through 0");
+  var page = require("../lib/report").html(dz, { images: {} });
+  assert.ok(/已經不畫 alpha 剛好 0/.test(page) && /assets\/game\/enable\.ts/.test(page), "the report says which alpha-0 pieces are left out and where");
+  var { minusSpans } = require("../lib/spinerules");
+  assert.deepStrictEqual(minusSpans([{ s: 0, e: Infinity, curved: false }], [{ s: 1, e: 2 }], 5), [{ s: 0, e: 1, curved: false }, { s: 2, e: Infinity, curved: false }], "spans minus spans");
+})();
 var d6 = check(path.join(root4, "game", "assets", "local"), {});
 assert.ok(d6.input.kind === "cocos-2x" && d6.design && d6.design.w === 1280, "subfolder finds its project");
 // Cocos 3.x placement: a 100x100 mask at scale 2 with the skeleton 50 to its right. In skeleton

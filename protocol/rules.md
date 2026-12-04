@@ -15,7 +15,7 @@
 
 `actions[].unattended` 只有無損的動作是 true；其他可自動的動作（`auto`）都要人看過畫面，agent 不能沒問就套用。
 
-改完畫面會變的（`visual` 是 `changes`，目前是 `fill-layers`）比上面的規則再降一級（P3 不再降），原本的等級寫在 `priorityBefore`；同一級裡排在畫面不變、幾乎一樣的後面。先做不影響畫面的。
+改完畫面會變的（`visual` 是 `changes`：`fill-layers`，以及沒有可以直接關的 `alpha-hidden`）比上面的規則再降一級（P3 不再降），原本的等級寫在 `priorityBefore`；同一級裡排在畫面不變、幾乎一樣的後面。先做不影響畫面的。
 
 這只是排序，不是分數。
 
@@ -190,6 +190,10 @@ PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.tri
 
 alpha 接近 0 時看不到，但按 `runtime.zeroAlphaDrawn` 的假設，引擎照樣整片畫。程式在執行時改的透明度看不到。
 
+專案自己關掉 alpha 0 的繪製時：`runtime.zeroAlphaSkipCalls` 列出這種函式（`engine` 是適用的 adapter，`call` 是函式名）。adapter 在專案腳本（`assets/` 下的 .ts、.js）找真的呼叫：註解和函式自己的定義不算。找到了，文件的 `runtime.zeroAlphaSkipped` 記下函式和檔案，摘要寫一行。它涵蓋的骨架，alpha 剛好 0 的附件當作沒畫：不算進看不到的層數、`alpha-hidden`、draw call；alpha 大於 0（例如 0.004）的照算。修正清單也扣掉 alpha 剛好 0 的區間（那裡本來就不畫，關了也省不到）。Cocos 2.x：這種做法只對即時模式（REALTIME）的骨架有效；任何一個 prefab 或場景把骨架設成動畫快取模式（SHARED_CACHE、PRIVATE_CACHE）的，照舊連 alpha 0 一起算（`numbers.zeroAlpha` 是 `{ cached: [檔案] }`，被涵蓋的是 `"skipped"`）。沒有 prefab 或場景用到的骨架照引擎預設當即時模式。程式在執行時改快取模式看不到。
+
+沒有可以直接關的（每一處都是 alpha 停在很低但不是 0，或只是淡出淡入經過 0）：要省得先把 alpha 改成 0 再關，畫面會變，`visual` 是 `changes`。
+
 finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fillLayers.alphaVisible`）的區間，`whole` 表示整段動畫都看不到。每一處都列（不截斷），`kind` 是改法：`auto`（有不是曲線的看不到區間，`apply` 改得到）、`curved`（只有曲線淡出的區間，要手改）、`dip`（只是淡出淡入時短暫經過 0，看不到的時間不到 `alphaHidden.minSec`）、`faint`（alpha 一直沒低於 `fillLayers.alphaVisible`）。`dip`、`faint` 不用改：關掉會改變畫面，要省得先把那段 alpha 改成 0。`fixPeakLayers` 是改得到的那些（在看不到的區間內）同一時刻最多少畫幾層。每一處都是 `dip` 或 `faint`、而且峰值不到 `alphaHidden.minorLayers` 的骨架不出卡：寫進 `minor.alphaDips`，報告在這節最後用一行列出名稱。
 
 報告的清單把每一處寫成要設的 key：「第 X 幀關、第 Y 幀開」。關的那一幀無條件進位、開的那一幀無條件捨去（`lib/frames.js`），照這兩格設 key 不會遮到看得到的畫面；曲線的幀數是約略值，關可以往後、開可以往前。`apply` 的改動清單用同一套幀數。
@@ -215,7 +219,7 @@ finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fi
 - `same`（畫面不變）：`alpha-hidden`、`setup-pose-hidden`、`image-metadata`、`atlas-usage`（3.x mesh 的圖已排除）、`locale-duplicates`、左右聲道一樣的 `audio-size`。可以交給自動修正或 agent，改完逐幀比對確認。
 - `intended`（回到原本樣子）：`mesh-stripped`、`atlas-mismatch`、`missing-region`。現在顯示錯，改完跟 Spine 編輯器或原圖一樣；比對的對象是編輯器的樣子。這三條目前暫不放進報告（見下）。
 - `close`（畫面幾乎一樣）：`soft-downscale`、`texture-size`、`batch-breaks`、`static-slots`、改用 `<audio>` 播放的 `audio-size`。先試，改前改後比對差多少，人看一眼。
-- `changes`（畫面會變）：`fill-layers`。由美術決定取捨。
+- `changes`（畫面會變）：`fill-layers`；`alpha-hidden` 沒有可以直接關的（要先把 alpha 改成 0）。由美術決定取捨。
 
 `alpha-hidden` 清單裡有第 0 幀就關的（從前一段動畫交叉淡化過來會直接不見）或曲線淡入淡出（幀數約略）時是 `close`；每一處都只是淡出經過 0、沒有要改的，不標。音效的字樣是「聲音不變」「聽起來幾乎一樣」。
 
@@ -243,7 +247,7 @@ finding 的 `numbers.slots[].invisible` 列出真的看不到（alpha 低於 `fi
 
 需要找得到骨架的圖集：同資料夾、同檔名的 `.atlas`，否則同資料夾裡唯一的 `.atlas`。找不到就不檢查。
 
-依 `slots` 的繪製順序，把當下畫出的附件（alpha 為 0 的也算，因為照樣會畫）逐一比對：跟前一片的圖集頁或混合模式不同，就多一次 draw call；兩者都變時記成換圖集頁。clipping 附件另外計數：Spine 執行環境在 CPU 上裁三角形，裁完照樣放在同一批，所以預設不打斷合批（被裁的三角形越多、裁切多邊形邊越多，CPU 越重）。引擎改用 stencil 遮罩時，把 `runtime.clippingBreaksBatch` 設成 `true`：clipping 會打斷合批，最少次數再加上每個遮罩 2 次。取初始姿勢和每段動畫每個取樣點裡最多的一個。達 `batchBreaks.list` 時列出，達 `batchBreaks.high` 時標成 `high`。列出動畫、時間、draw call 數、換頁與換混合模式的次數、最常見的切換，以及前幾個切換發生在哪兩個 slot 之間（`numbers.edges`）。drawOrder 時間軸不計算；骨架以外的 UI 也會打斷合批，這裡看不到。
+依 `slots` 的繪製順序，把當下畫出的附件（alpha 為 0 的也算，因為照樣會畫；專案關掉 alpha 0 繪製的骨架不算，見 `alpha-hidden`）逐一比對：跟前一片的圖集頁或混合模式不同，就多一次 draw call；兩者都變時記成換圖集頁。clipping 附件另外計數：Spine 執行環境在 CPU 上裁三角形，裁完照樣放在同一批，所以預設不打斷合批（被裁的三角形越多、裁切多邊形邊越多，CPU 越重）。引擎改用 stencil 遮罩時，把 `runtime.clippingBreaksBatch` 設成 `true`：clipping 會打斷合批，最少次數再加上每個遮罩 2 次。取初始姿勢和每段動畫每個取樣點裡最多的一個。達 `batchBreaks.list` 時列出，達 `batchBreaks.high` 時標成 `high`。列出動畫、時間、draw call 數、換頁與換混合模式的次數、最常見的切換，以及前幾個切換發生在哪兩個 slot 之間（`numbers.edges`）。drawOrder 時間軸不計算；骨架以外的 UI 也會打斷合批，這裡看不到。
 
 ## locale-duplicates
 
@@ -285,7 +289,7 @@ Spine 圖集只縮幾個區塊、重新排頁面後頁面沒有變小（可省�
 
 ## 執行環境假設
 
-`thresholds.json` 的 `runtime` 是換算用的假設，不是門檻：每像素 bytes、音效解碼取樣率、每個樣本 bytes、alpha 0 的附件是否照畫（`zeroAlphaDrawn`）、Spine clipping 是否打斷合批（`clippingBreaksBatch`）、換算下載時間用的網速（`downloadMbps`、`downloadLabel`）。預設值是網頁（WebGL、Web Audio）。報告裡用到它們的數字都是「按這個假設」。
+`thresholds.json` 的 `runtime` 是換算用的假設，不是門檻：每像素 bytes、音效解碼取樣率、每個樣本 bytes、alpha 0 的附件是否照畫（`zeroAlphaDrawn`）、哪些專案函式會關掉 alpha 0 的繪製（`zeroAlphaSkipCalls`，見 `alpha-hidden`）、Spine clipping 是否打斷合批（`clippingBreaksBatch`）、換算下載時間用的網速（`downloadMbps`、`downloadLabel`）。預設值是網頁（WebGL、Web Audio）。報告裡用到它們的數字都是「按這個假設」。
 
 `totals.gpuMB` 是所有圖片（每個語系都算）的合計；`totals.gpuMBOneLocale` 只算語系資料夾以外的圖，加上圖片記憶體最多的那一個語系。
 
