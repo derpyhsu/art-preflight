@@ -166,6 +166,7 @@ fps = hz × layersAt60 ÷（baseLayers + 同一刻在塗的層數），最多 hz
 - 先做這幾件多一欄「最低 fps」（`refFps.fps`，沒有的寫 —）；要做的事寫成 fps：「疊層：關掉比畫面大的片 → c fps，回到 60 還要少約 n 層」「藏圖：關掉看不到的圖 → b fps」。
 - 同一級裡依 fps 排：`fill-layers` 依掉多少（hz − fps），`alpha-hidden` 依關掉後回升多少。
 - 摘要多一句：幾個骨架會掉到 hz 以下、最低多少、幾個只要把看不到的圖關掉就會回升（幾個直接回到 hz），舉回升最多的一個。
+- 初始姿勢只有一幀，不在取樣裡：峰值在初始姿勢的 `fill-layers` 卡不寫 fps，照舊寫層數。
 - 等級還是照層數（`fillLayers.high`、`fillLayers.list`）定，fps 只用來寫影響和同級排序。
 
 ## alpha-hidden（估算）
