@@ -4,6 +4,10 @@
 //   node cli.js fix   <folder> [--out <dir>]
 //   node cli.js apply <folder> --ids <id,id,...> [--findings <findings.json>] [--out <dir>]
 //     Only the findings a person picked; there is no "apply everything" switch.
+//   node cli.js capture <folder> [--findings <out>/findings.json] [--all] [--ids <id,...>]
+//                       [--creator <exe>] [--browser <exe>] [--reuse-build] [--work <dir>]
+//     Before | after stills and a video for the P0 cards that turn slots off, played on a web build
+//     of a copy of the project (Cocos Creator 3.x); writes captures/ next to findings.json.
 // Writes out/<utc>-<slug>/findings.json, report.html and images/ (copies of the pictures the report
 // shows); fix also writes fixed/. Never writes into the input folder.
 "use strict";
@@ -13,6 +17,7 @@ var { check } = require("./lib/check");
 var { fix } = require("./lib/fix");
 var { html, copyImages } = require("./lib/report");
 var { apply } = require("./lib/apply");
+var { capture } = require("./lib/capture");
 
 function main(argv) {
   var cmd = argv[0];
@@ -20,14 +25,14 @@ function main(argv) {
   for (var i = 1; i < argv.length; i += 1) {
     if (argv[i].slice(0, 2) === "--") {
       var name = argv[i].slice(2);
-      if (name === "fast") { args[name] = true; continue; }
+      if (name === "fast" || name === "all" || name === "reuse-build") { args[name] = true; continue; }
       args[name] = argv[i + 1]; i += 1;
     }
     else args._.push(argv[i]);
   }
   var input = args._[0];
-  if ((cmd !== "check" && cmd !== "fix" && cmd !== "apply") || !input) {
-    console.log("usage: node cli.js check|fix <folder> [--design WxH] [--out <dir>] [--fast]\n       node cli.js apply <folder> --ids <id,...> [--findings <findings.json>] [--out <dir>]");
+  if ((cmd !== "check" && cmd !== "fix" && cmd !== "apply" && cmd !== "capture") || !input) {
+    console.log("usage: node cli.js check|fix <folder> [--design WxH] [--out <dir>] [--fast]\n       node cli.js apply <folder> --ids <id,...> [--findings <findings.json>] [--out <dir>]\n       node cli.js capture <folder> [--findings <findings.json>] [--all] [--ids <id,...>] [--creator <exe>] [--browser <exe>] [--reuse-build]");
     return 2;
   }
   var root = path.resolve(input);
@@ -42,6 +47,8 @@ function main(argv) {
   if (cmd === "apply" && !args.ids) { console.error("apply 要給 --ids：報告的「可以自動修正的項目」列出編號，選好要修的再執行"); return 2; }
   var doc = args.findings ? JSON.parse(fs.readFileSync(path.resolve(args.findings), "utf8")) : check(root, { design: design, fast: !!args.fast });
   if (args.fast) doc.summary.push("--fast：沒有解碼 PNG，soft-downscale 和圖集透明邊沒有執行。");
+  // capture writes next to an existing findings.json; without one it checks first into a new folder.
+  if (cmd === "capture" && args.findings) return runCapture(root, doc, path.dirname(path.resolve(args.findings)), args);
 
   var stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   var slug = doc.input.name.replace(/[^\w.-]+/g, "-").slice(0, 40) || "input";
@@ -88,6 +95,8 @@ function main(argv) {
     return res.some(function (r) { return r.ok; }) ? 0 : 1;
   }
 
+  if (cmd === "capture") return runCapture(root, doc, outDir, args);
+
   fs.writeFileSync(path.join(outDir, "findings.json"), JSON.stringify(doc, null, 2));
   // The report shows the input's own pictures, copied to images/ so the folder can be passed on.
   fs.writeFileSync(path.join(outDir, "report.html"), html(doc, { images: copyImages(root, doc, outDir) }));
@@ -98,5 +107,24 @@ function main(argv) {
   return 0;
 }
 
-if (require.main === module) process.exitCode = main(process.argv.slice(2));
+// Captures, then findings.json and report.html again with them.
+async function runCapture(root, doc, outDir, args) {
+  try {
+    await capture(root, doc, outDir, { all: !!args.all, ids: args.ids, creator: args.creator, browser: args.browser, reuse: !!args["reuse-build"], work: args.work });
+  } catch (e) {
+    doc.captures = { cards: {}, skipped: [], note: "截圖沒有完成：" + String(e.message || e).split("\n")[0] };
+  }
+  var c = doc.captures, n = Object.keys(c.cards).length;
+  doc.summary = doc.summary.filter(function (s) { return !/^截圖：/.test(s); });
+  doc.summary.push("截圖：" + (c.note || n + " 張卡片有改前｜改後（" + c.label + "，" + c.engine + "）" +
+    (c.skipped.length ? "；" + c.skipped.length + " 張沒有截：" + c.skipped.slice(0, 3).map(function (x) { return path.basename(x.file) + "（" + x.reason + "）"; }).join("、") : "")));
+  fs.writeFileSync(path.join(outDir, "findings.json"), JSON.stringify(doc, null, 2));
+  fs.writeFileSync(path.join(outDir, "report.html"), html(doc, { images: copyImages(root, doc, outDir) }));
+  doc.summary.forEach(function (s) { console.log("- " + s); });
+  console.log("report:   " + path.join(outDir, "report.html"));
+  return n ? 0 : 1;
+}
+
+// capture leaves nothing running: exit even if a socket of the closed browser lingers.
+if (require.main === module) Promise.resolve(main(process.argv.slice(2))).then(function (code) { process.exitCode = code; if (process.argv[2] === "capture") setTimeout(function () { process.exit(code); }, 200).unref(); });
 module.exports = { main: main };

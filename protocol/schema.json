@@ -129,7 +129,7 @@
           },
           "numbers": {
             "type": "object",
-            "description": "The numbers the rule used, e.g. { removableKb, bytes } or { w, h, gpuMb } or { peakLayers, anim, t, topSlots }. fill-layers and alpha-hidden carry numbers.stack, how many screen-sized pictures one moment draws (rules.md, 疊幾張全螢幕大小的圖), one per skeleton, the same on both: { sheets, seen, hidden, anim, t, overSec, high, afterHidden, hidAnim, afterBig, afterAlpha0, alpha0At, need, gainAt }. When the engine adapter finds where the skeleton is placed and its scale or a mask changes the areas, fill-layers, alpha-hidden and setup-pose-hidden carry numbers.placement: { file, node, scale, sx, sy, uses, clip: { w, h, node, file } | null }. A skeleton with byte-identical copies lists their paths in numbers.sameAs; a Spine JSON finding carries the exporting editor version in numbers.spineVersion."
+            "description": "The numbers the rule used, e.g. { removableKb, bytes } or { w, h, gpuMb } or { peakLayers, anim, t, topSlots }. fill-layers and alpha-hidden carry numbers.stack, how many screen-sized pictures one moment draws (rules.md, 疊幾張全螢幕大小的圖), one per skeleton, the same on both: { sheets, seen, hidden, anim, t, overSec, high, afterHidden, hidAnim, afterBig, afterAlpha0, alpha0At, need, gainAt }. fill-layers (not the setup pose) and alpha-hidden cards that turn slots off carry numbers.sweep for `capture`: { anim, at, from, to, step, slots: [names], frames: [{ t, sheets, after, off: [indexes into slots] }] }, at most capture.maxSec around the card's moment; off is what the headline counts (the listed slots inside their invisible spans, plus on fill-layers the pieces bigger than the screen). When the engine adapter finds where the skeleton is placed and its scale or a mask changes the areas, fill-layers, alpha-hidden and setup-pose-hidden carry numbers.placement: { file, node, scale, sx, sy, uses, clip: { w, h, node, file } | null }. A skeleton with byte-identical copies lists their paths in numbers.sameAs; a Spine JSON finding carries the exporting editor version in numbers.spineVersion."
           },
           "id": {
             "type": "string",
@@ -404,6 +404,7 @@
       },
       "description": "Rules that ran, so a rule with no findings shows as checked, 0."
     },
+    "captures": { "type": "object", "description": "Only after `capture`: before | after captures played on the engine (rules.md, 改前｜改後截圖). { engine, label, browser, at, note, skipped: [{ id, file, reason }], cards: { <finding id>: { file, rule, prefab, node, anim, t, before, after, video (paths under captures/), sheets, sheetsAfter, diffPx, diffShare, drawsBefore, drawsAfter, frames, zeroFrames, maxDiffShare, offMissing, control, drawn, valid, rows: [{ t, sheets, after, diffShare, drawsBefore, drawsAfter }] } } }. valid is false when the same moment drawn twice differed or nothing was drawn; the diff then means nothing." },
     "applied": {
       "type": "array",
       "description": "Only in the report written by apply: apply's results (see applied.json)."

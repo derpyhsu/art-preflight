@@ -170,6 +170,18 @@ PNG 頁面另外看每個區塊的透明邊（合計可省少於 `atlasUsage.tri
 - 初始姿勢只有一幀，不在取樣裡：峰值在初始姿勢的 `fill-layers` 卡沒有這一行，照舊寫層數。
 - 等級照層數（`fillLayers.high`、`fillLayers.list`）定，跟這一行用的是同一個數。
 
+## 改前｜改後截圖（capture）
+
+`check` 不截圖。`capture` 另外跑，在引擎上把卡片的建議做一次給人看，數字寫進 `findings.json` 的 `captures`，報告卡片在堆疊條下面多一組改前、改後。目前只有 Cocos Creator 3.x（`lib/engines/cocos-stage.js`）；2.x 網頁版會不會畫 alpha 0 的圖還沒驗證，摘要寫「還沒做」。
+
+- 要關哪些 slot 不在執行時重新判斷，照 `numbers.sweep`：每個取樣點列出的 `alpha-hidden` slot 在看不到的區間，`fill-layers` 再加比畫面大的片，就是卡片第一行算的那一組。`alpha-hidden` 用 `gainAt` 那段動畫，`fill-layers` 用 `stack` 最重那段；最多 `capture.maxSec`（預設 4）秒，每 `fillLayers.sampleSec` 一格。
+- 用骨架所在的 prefab（有遮罩時用有遮罩的那個，跟 `numbers.placement` 同一個），用 `.meta` 的 uuid 載入、骨架用資料的 uuid 和節點名稱找；同 prefab 裡其他會畫的元件、粒子關掉，遮罩自己的模板留著。找不到 prefab 的骨架單獨放在畫面中央。只放在場景裡的跳過。
+- 每格：定格在那個時間畫一次（改前），把那格的 slot 附件關掉再畫一次（改後），逐像素比對（任一色版差超過 8/255 算不同），記下兩次的 draw call。
+- 對照：卡片那一刻先畫兩次；兩次不同（`control` 不是 0）或幾乎沒畫出東西（`drawn` 不到 0.1%）時 `valid` 是 false，報告不寫差異。
+- 卡片那一刻存成兩張 JPEG（寬 360），整段做成左右並排的 webm（寬 300×2，每格停 `sampleSec`，播兩遍），寫到 `captures/`。
+- 預設只截 `high` 的 `fill-layers`、`alpha-hidden`；`--all` 全部，`--ids` 指定。
+- 標成「prefab 單獨播放／網頁版」：沒有背景、UI、遊戲程式；原生版的 Spine 會跳過 alpha 剛好 0 的附件，draw call 和差異不一定相同。
+
 ## alpha-hidden（估算）
 
 同樣的取樣（每 `fillLayers.sampleSec`）。附件還掛著，但 alpha 低於 `alphaHidden.maxAlpha` 的片段：連續時間達 `alphaHidden.minSec`、而且面積達 `alphaHidden.minPx` 才算。每個 slot、每段動畫各記一筆：起訖秒數、秒數、最低 alpha、圖、面積。每個骨架合成一條 finding。峰值（`numbers.peakLayers`）是同一段動畫、同一時間點，只算列出的那幾處的合計面積（不跨動畫、不跨時間相加；其他 slot 短暫淡出不算），達 1 個畫面時 `level` 標成 `high`。`autoPeakLayers` 是其中自動修正改得到的部分（落在 alpha 低於 `fillLayers.alphaVisible`、不是曲線淡出的區間），`manualCount` 是要手改的處數；`overListSec`、`overHighSec` 是合計達 `fillLayers.list`、`fillLayers.high` 層的秒數，用來定 P 級。

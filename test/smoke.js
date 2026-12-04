@@ -374,6 +374,27 @@ var d4d = check(path.join(root4, "plain"), { design: { w: 600, h: 600, source: "
 ["fill-layers", "setup-pose-hidden", "alpha-hidden", "static-slots", "batch-breaks"].forEach(function (r) {
   assert.ok(d4d.findings.some(function (f) { return f.rule === r; }), r + " runs on a plain folder with --design");
 });
+// Captures: the cards that turn slots off carry their samples (numbers.sweep), each sample's
+// slots by index; the report shows before | after when doc.captures has the card.
+(function () {
+  var cap = require("../lib/capture");
+  var sw = d4d.findings.filter(function (f) { return f.numbers && f.numbers.sweep; });
+  assert.ok(sw.length && sw.every(function (f) { return f.rule === "fill-layers" || f.rule === "alpha-hidden"; }), "sweep only on fill-layers and alpha-hidden");
+  sw.forEach(function (f) {
+    var s = f.numbers.sweep;
+    assert.ok(s.frames.some(function (x) { return Math.abs(x.t - s.at) < 1e-9; }), "the card's moment is one of the samples");
+    assert.ok(s.frames.every(function (x) { return x.off.every(function (k) { return s.slots[k] != null; }) && x.after <= x.sheets; }), "slots by index, after never above before");
+  });
+  assert.deepStrictEqual(cap.pick(d4d, { all: true }).map(function (f) { return f.id; }), sw.map(function (f) { return f.id; }), "pick --all takes every card with a sweep");
+  var f0 = sw[0];
+  d4d.captures = { label: "prefab 單獨播放／網頁版", engine: "Cocos Creator 3.8.2 網頁版", cards: {}, skipped: [] };
+  d4d.captures.cards[f0.id] = { before: "captures/a-before.jpg", after: "captures/a-after.jpg", video: "captures/a.webm", sheets: 4.2, sheetsAfter: 1.1, diffPx: 0, diffShare: 0, frames: 5, zeroFrames: 5, maxDiffShare: 0, drawsBefore: 4, drawsAfter: 1, anim: "a", t: 0.5, prefab: "x.prefab", valid: true };
+  var html = require("../lib/report").html, page = html(d4d, { images: {} });
+  assert.ok(/class="ba"/.test(page) && /畫面差異 0 像素（播放的 5 格都是 0）/.test(page) && /captures\/a\.webm/.test(page), "report shows before | after with the diff");
+  d4d.captures.cards[f0.id].valid = false;
+  assert.ok(/差異不算/.test(html(d4d, { images: {} })), "an unstable capture does not claim a diff");
+  delete d4d.captures;
+})();
 put4("game/project.json", "{}");
 put4("game/assets/scene/main.fire", JSON.stringify([{ __type__: "cc.Canvas", _designResolution: { __type__: "cc.Size", width: 1280, height: 720 } }]));
 put4("game/assets/local/d.png", png(64, 64)); put4("game/assets/e.png", png(64, 64));
@@ -382,6 +403,7 @@ var d5 = check(path.join(root4, "game"), {});
 assert.strictEqual(d5.input.kind, "cocos-2x", "Cocos 2.x detected");
 assert.strictEqual(d5.input.files.images, 2, "Cocos root folders skipped, assets/local kept");
 assert.ok(d5.design && d5.design.w === 1280 && d5.design.h === 720, "design from Canvas");
+assert.ok(require("../lib/engines").detect(path.join(root4, "game")).stage().unsupported, "no capture stage on Cocos 2.x");
 var d6 = check(path.join(root4, "game", "assets", "local"), {});
 assert.ok(d6.input.kind === "cocos-2x" && d6.design && d6.design.w === 1280, "subfolder finds its project");
 // Cocos 3.x placement: a 100x100 mask at scale 2 with the skeleton 50 to its right. In skeleton
