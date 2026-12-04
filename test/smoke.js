@@ -403,7 +403,7 @@ var d5 = check(path.join(root4, "game"), {});
 assert.strictEqual(d5.input.kind, "cocos-2x", "Cocos 2.x detected");
 assert.strictEqual(d5.input.files.images, 2, "Cocos root folders skipped, assets/local kept");
 assert.ok(d5.design && d5.design.w === 1280 && d5.design.h === 720, "design from Canvas");
-assert.ok(require("../lib/engines").detect(path.join(root4, "game")).stage().unsupported, "no capture stage on Cocos 2.x");
+(function () { var st2 = require("../lib/engines").detect(path.join(root4, "game")).stage(); assert.ok(!st2.unsupported && /window.sp/.test(st2.ready), "Cocos 2.x has a capture stage (2.x engine globals)"); })();
 var d6 = check(path.join(root4, "game", "assets", "local"), {});
 assert.ok(d6.input.kind === "cocos-2x" && d6.design && d6.design.w === 1280, "subfolder finds its project");
 // Cocos 3.x placement: a 100x100 mask at scale 2 with the skeleton 50 to its right. In skeleton

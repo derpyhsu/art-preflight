@@ -129,7 +129,7 @@ node cli.js apply "D:/handover/charA" --findings out/<時間>-charA/findings.jso
 node cli.js capture "D:/game/assets" --findings out/<時間>-assets/findings.json
 ```
 
-給美術把圖資放進 Cocos 專案、正要健檢的時候用。需要 Node 22 以上、Chrome 或 Edge，以及跟專案同版本的 Cocos Creator（Dashboard 裝的會自己找到，不然用 `--creator <CocosCreator 執行檔>`）。目前只做 Cocos Creator 3.x；2.x 會在摘要寫「還沒做」。
+給美術把圖資放進 Cocos 專案、正要健檢的時候用。需要 Node 22 以上、Chrome 或 Edge，以及跟專案同版本的 Cocos Creator（Dashboard 裝的、或 `C:CocosCreator_<版本>` 會自己找到，不然用 `--creator <CocosCreator 執行檔>`）。Cocos Creator 2.x、3.x 都可以。
 
 1. 把專案複製到暫存資料夾（不含 library、build、擴充套件和專案自己的程式），用 Creator 建成網頁版。原專案不開、不寫。第一次約 1–3 分鐘，`--reuse-build` 沿用上次的建置。
 2. 開一個看不到視窗的瀏覽器，畫面設成設計解析度，清空場景，只放這張卡片的骨架：用骨架所在的 prefab（有遮罩時用有遮罩的那個），同 prefab 裡其他會畫的東西先關掉，遊戲程式不載入。
